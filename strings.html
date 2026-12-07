@@ -46,12 +46,13 @@
     <div class="card">
       <h2>Gestures</h2>
       <ul class="gest">
-        <li><b>Grab / press</b> — pinch and <i>hold still</i> a moment (a ring fills), then drag</li>
+        <li><b>Grab</b> — pinch a string's <i>end</i>, its <i>centre dot</i>, a chord's <i>name</i> or a button: it grabs at once</li>
         <li><b>Create</b> — grab with both hands in empty space, pull apart, release</li>
         <li><b>Strum</b> — sweep a finger across strings (thumb-on-finger pick grip works too)</li>
-        <li><b>Stretch / move</b> — grab a string's end / middle</li>
+        <li><b>Stretch / move</b> — drag an end to stretch; drag the centre dot (or a chord's name) to move</li>
         <li><b>Move a chord</b> — grab the chord's name</li>
-        <li><b>Delete</b> — drag a string or chord into the 🗑 corner</li>
+        <li><b>Delete</b> — squeeze a string shut (drag one end onto the other), or drop it in the 🗑 zone that appears at the bottom</li>
+        <li class="help">Anywhere else on a string, pinch and hold a moment (a ring fills) — so strumming never grabs by accident.</li>
         <li><b>Buttons in the view</b> — grab them: ◀ ▶ chord sets, Undo, Clear, Snap, Full screen</li>
         <li class="help">Keys: F full screen · ⌘Z / Ctrl+Z undo. Mouse: drag to create or move, move across to strum, double-click to delete.</li>
       </ul>
@@ -92,14 +93,15 @@ import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, dr
 // ---------- tuning ----------
 const F_REF = 82.41;          // default: a string the full width of the view plays E2; half as long = one octave up
 const MIN_LEN = 0.05;         // shortest string, in view widths
-const GRAB_END = 0.045;       // pinch within this of a peg grabs the end
+const GRAB_END = 0.05;        // pinch within this of a string end grabs the end
 const GRAB_BODY = 0.035;      // …within this of the string grabs the whole string
 const GRAB_LABEL = 0.035;     // …within this of a chord's name grabs the whole chord
+const GRAB_MID = 0.04;        // …within this of a loose string's centre handle moves the string
 const REARM = 0.02;           // after a pluck, fingers must clear the string by this much to pluck it again
 const TURNAROUND_MS = 250;    // …or reverse direction after this long
 const STRUM_TIPS = [8, 12];   // index and middle fingertips both strum
 const REF_HAND = 0.085;       // typical hand size (wrist → middle knuckle) in view widths; strum speeds are scaled to it
-const TRASH = { x: .92, y: .88 };
+const TRASH = { x0: .36, x1: .64, y0: .84 };   // drop zone, bottom-centre: reachable without leaving the camera's view
 const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 
 const $ = id => document.getElementById(id);
@@ -113,7 +115,9 @@ const hands = new Hands(stage, {
   tips: STRUM_TIPS, holdPathWhileClosing: true, isPaused: () => menuOpen,
   onPinchStart, onPinchMove, onPinchEnd, onRelease, onMotion: (h, now) => tryStrum(h, now),
   // Both hands pinching together is a deliberate "make a string" gesture: no hold-still wait.
-  quickPinch: h => hands.tracked().some(o => o !== h && (o.pinched ? o.grab?.type === "free" : o.pr < TUNE.PINCH_ON)),
+  quickPinch: (h, now, p) =>
+    hands.tracked().some(o => o !== h && (o.pinched ? o.grab?.type === "free" : o.pr < TUNE.PINCH_ON)) ? "pair"
+    : quickTarget(p) ? "target" : false,
 });
 const ar = () => hands.ar();
 const dU = (p, q) => hands.dU(p, q);
@@ -368,7 +372,17 @@ function uiPress(id) {
 
 // ---------- grabbing, creating, strumming ----------
 let creating = null;       // { ids:[h1,h2] } or { ids:['mouse'], start }
-const inTrash = p => p.x > TRASH.x && p.y > TRASH.y;
+const inTrash = p => p.x > TRASH.x0 && p.x < TRASH.x1 && p.y > TRASH.y0;
+const midOf = s => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
+// Things you aim at on purpose — a string end, a chord name, a loose string's centre handle, a button —
+// grab the moment you pinch on them. Grabbing anywhere else still needs the short hold, so a strum can't.
+function quickTarget(p) {
+  if (menuOpen || uiItems().some(b => hitRect(p, b, .008))) return true;
+  if (strings.some(s => dU(p, s.a) < GRAB_END || dU(p, s.b) < GRAB_END)) return true;
+  if (strings.some(s => !s.gid && dU(p, midOf(s)) < GRAB_MID)) return true;
+  return groups().some(g => dU(p, g.label) < GRAB_LABEL);
+}
+const squeezed = g => g?.type === "end" && lenOf(g.s) < MIN_LEN;      // an end dragged onto the other: delete on release
 
 function onPinchStart(h) {
   const p = h.pinch;
@@ -385,7 +399,13 @@ function onPinchStart(h) {
   let best = null;
   for (const s of strings) for (const end of ["a", "b"]) {
     const d = dU(p, s[end]);
-    if (d < GRAB_END && (!best || d < best.d)) best = { type: "end", s, end, d };
+    if (d < GRAB_END && (!best || d < best.d)) best = { type: "end", s, end, d, off: { x: s[end].x - p.x, y: s[end].y - p.y } };   // keep the offset: no jump on grab
+  }
+  if (!best) for (const s of strings) {               // a loose string's centre handle moves it
+    if (s.gid) continue;
+    const d = dU(p, midOf(s));
+    if (d < GRAB_MID && (!best || d < best.d))
+      best = { type: "body", s, d, offA: { x: s.a.x - p.x, y: s.a.y - p.y }, offB: { x: s.b.x - p.x, y: s.b.y - p.y } };
   }
   if (!best) for (const g of groups()) {
     const d = dU(p, g.label);
@@ -406,7 +426,7 @@ function onPinchStart(h) {
 function onPinchMove(h) {
   const g = h.grab, p = h.pinch; if (!g) return;
   const c = q => ({ x: clamp(q.x, 0, 1), y: clamp(q.y, 0, 1) });
-  if (g.type === "end") { g.s[g.end] = c(p); retune(g.s); }
+  if (g.type === "end") { g.s[g.end] = c({ x: p.x + (g.off?.x || 0), y: p.y + (g.off?.y || 0) }); retune(g.s); }
   else if (g.type === "body") {
     g.s.a = c({ x: p.x + g.offA.x, y: p.y + g.offA.y }); g.s.b = c({ x: p.x + g.offB.x, y: p.y + g.offB.y }); retune(g.s);
   } else if (g.type === "group") {
@@ -424,7 +444,8 @@ function commitGrab(h) {      // a move that changed something becomes one undo 
   if (h.grab?.before) { if (snapshot() !== h.grab.before) history.push(h.grab.before); save(); }
 }
 function onPinchEnd(h) {
-  if (h.grab?.type === "body" && inTrash(h.pinch)) { removeString(h.grab.s, false); status("String deleted. Undo brings it back."); }
+  if (squeezed(h.grab)) { removeString(h.grab.s, false); status("String removed (squeezed shut). Undo brings it back."); }
+  else if (h.grab?.type === "body" && inTrash(h.pinch)) { removeString(h.grab.s, false); status("String deleted. Undo brings it back."); }
   else if (h.grab?.type === "group" && inTrash(h.pinch)) { h.grab.offs.forEach(o => removeString(o.s, false)); status("Chord deleted. Undo brings it back."); }
   commitGrab(h);
   if (creating?.ids.includes(h.id)) {
@@ -573,15 +594,19 @@ function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const all = hands.list();
 
-  // trash corner
+  // drop-to-delete zone: appears at the bottom-centre only while a string or chord is being dragged
   const movable = h => h.pinched && (h.grab?.type === "body" || h.grab?.type === "group");
-  const holdingBody = all.some(movable);
-  const overTrash = all.some(h => movable(h) && inTrash(h.pinch));
-  g.fillStyle = overTrash ? `rgba(${T.dangerRGB},.3)` : holdingBody ? `rgba(${T.dangerRGB},.12)` : "rgba(255,255,255,.025)";
-  g.fillRect(TRASH.x * W, TRASH.y * H, W - TRASH.x * W, H - TRASH.y * H);
-  g.font = `${Math.round(Math.min(W, H) * .04)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-  g.globalAlpha = holdingBody ? .9 : .25; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
-  g.textAlign = "left"; g.textBaseline = "alphabetic";
+  if (all.some(movable)) {
+    const over = all.some(h => movable(h) && inTrash(h.pinch));
+    const zx = TRASH.x0 * W, zy = TRASH.y0 * H, zw = (TRASH.x1 - TRASH.x0) * W, zh = H - zy;
+    g.beginPath(); g.roundRect(zx, zy, zw, zh + 20, [16, 16, 0, 0]);
+    g.fillStyle = `rgba(${T.dangerRGB},${over ? .3 : .12})`; g.fill();
+    g.strokeStyle = `rgba(${T.dangerRGB},${over ? .8 : .4})`; g.lineWidth = 1.5; g.setLineDash(over ? [] : [6, 5]); g.stroke(); g.setLineDash([]);
+    g.font = `500 ${Math.round(clamp(W * .013, 12, 17))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = over ? "#f3d3cf" : `rgba(${T.dangerRGB},.95)`;
+    g.fillText(over ? "Release to delete" : "🗑  Drop here to delete", zx + zw / 2, zy + zh / 2);
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+  }
 
   // chord zones: a faint box + name; warmed when a finger is inside, ringed when a pinch could grab the name
   for (const grp of groups()) {
@@ -623,7 +648,7 @@ function draw(now) {
     const maxA = Math.min(L * .1, s.gid ? .04 * H * .5 : 40);   // chord strings sit close together
     const gauge = clamp(2.5 - 1.6 * Math.log2(f / 82.4) / 3, .85, 2.6) * zoom;
     const wound = f < 220;
-    const doomed = all.some(h => h.pinched && inTrash(h.pinch) && ((h.grab?.type === "body" && h.grab.s === s) || (h.grab?.type === "group" && h.grab.gid === s.gid)));
+    const doomed = all.some(h => h.pinched && ((inTrash(h.pinch) && ((h.grab?.type === "body" && h.grab.s === s) || (h.grab?.type === "group" && h.grab.gid === s.gid))) || (squeezed(h.grab) && h.grab.s === s)));
     const ring = shape ? clamp(s.vib.env[Math.floor((now - s.vib.t0) / 10)] * s.vib.amp, 0, 1) : 0;
 
     // the (possibly vibrating) centre line, built once and stroked in layers
@@ -667,14 +692,25 @@ function draw(now) {
       g.lineWidth = 1; g.strokeStyle = "rgba(0,0,0,.5)"; g.stroke();
       if (held || hov) { g.beginPath(); g.arc(x, y, r + 5, 0, Math.PI * 2); g.strokeStyle = `rgba(${col},${held ? .95 : .6})`; g.lineWidth = held ? 2 : 1.25; g.stroke(); }
     }
-    if (s.gid) {   // chord strings: just the note, small, past the right-hand end
+    if (!s.gid && !doomed) {   // centre grip handle: pinch it to move the string
+      const m = midOf(s), mx = m.x * W, my = m.y * H;
+      const held = all.some(h => h.pinched && h.grab?.type === "body" && h.grab.s === s);
+      const near = all.some(h => !h.pinched && h.pinch && dU(h.pinch, m) < GRAB_MID);
+      g.beginPath(); g.arc(mx, my, held ? 6 : near ? 6 : 4.5, 0, Math.PI * 2);
+      g.fillStyle = held ? `rgba(${col},.95)` : "rgba(20,20,26,.85)"; g.fill();
+      g.strokeStyle = `rgba(${col},${held || near ? .95 : .6})`; g.lineWidth = 1.5; g.stroke();
+    }
+    if (doomed && all.some(h => squeezed(h.grab) && h.grab.s === s)) {
+      g.font = "500 12px system-ui"; g.fillStyle = "#f3d3cf"; g.textAlign = "center";
+      g.fillText("release to remove", (ax + bx) / 2, (ay + by) / 2 - 16); g.textAlign = "left";
+    } else if (s.gid) {   // chord strings: just the note, small, past the right-hand end
       const [rx, ry] = ax > bx ? [ax, ay] : [bx, by];
       const atEdge = rx > W - 28;    // no room past the right end → tuck the label just above the string, inside
       g.font = "500 10px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.75)`; g.textBaseline = "middle";
       g.textAlign = atEdge ? "right" : "left";
       g.fillText(noteName(f), atEdge ? rx - 12 : rx + 9, atEdge ? ry - 8 : ry); g.textAlign = "left"; g.textBaseline = "alphabetic";
     } else {
-      const mx = (ax + bx) / 2 + nx * up * 18, my = (ay + by) / 2 + ny * up * 18;
+      const mx = (ax + bx) / 2 + nx * up * 20, my = (ay + by) / 2 + ny * up * 20;
       g.font = "500 11px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.85)`; g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`${noteName(f)} · ${f.toFixed(0)} Hz`, mx, my); g.textAlign = "left"; g.textBaseline = "alphabetic";
     }

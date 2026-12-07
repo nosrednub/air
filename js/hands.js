@@ -15,7 +15,12 @@ export const TUNE = {
   CLOSE_FROM_OPEN_MS: 1000,          // the pinch must close from an open hand this recently
   CLOSE_WINDOW_MS: 900,              // and the hold must finish this soon after closing
   NO_GRAB_AFTER_ACTION_MS: 600,      // a hand that just played something (pluck, hit) can't grab
+  QUICK_STILL: 0.01,                 // …and the pinch must stay within this (view widths)…
+  QUICK_STILL_MS: 90,                //    …for this long: aiming is still, even a slow strum drifts out
+  QUICK_FROM_OPEN_MS: 700,           // a quick (no-hold) pinch must come from an open hand this recently —
+                                     // fingers held in a pick grip while strumming never qualify
   GRIP_SPEED: 0.5,                   // a closed hand moving faster than this (widths/s) is still playing
+  CLOSING_MS: 300,                   // playing pauses only this long while fingers close (a grab may be starting)
   LOST_MS: 300,                      // hand unseen this long → released
   BRIDGE_MS: 500,                    // a motion path survives a tracking dropout this long
   PINCH_SMOOTH: 0.35, TIP_SMOOTH: 0.15,
@@ -123,8 +128,10 @@ export function runTracker(video, landmarker, onResult) {
 export class Hands {
   constructor(stage, opts = {}) {
     this.stage = stage;
-    // quickPinch(h): return true to let this pinch start without the hold-still wait (e.g. both hands
-    // pinching together to create something — deliberate, and impossible while strumming one-handed).
+    // quickPinch(h, now, point): let this pinch start without the hold-still wait. Return "target" when the
+    // fingers are on something you aim at (a string end, a button) — then the hand must also be nearly still —
+    // or "pair" when both hands are pinching together (deliberate, and free to move). `point` is where the
+    // fingers are pinching right now. Return false for the normal hold.
     this.o = { tips: [8, 12], holdPathWhileClosing: true, isPaused: () => false, quickPinch: () => false,
       onPinchStart() {}, onPinchMove() {}, onPinchEnd() {}, onMotion() {}, onRelease() {}, ...opts };
     this.all = {};
@@ -187,7 +194,13 @@ export class Hands {
     if (fresh) { h.openT = now; h.closeT = null; h.dwell = null; }
     if (pr > T.PINCH_OFF) { h.openT = now; h.closeT = null; h.dwell = null; }
     const calm = now - (h.lastActionT ?? -1e9) > T.NO_GRAB_AFTER_ACTION_MS;
-    if (!was && pr < T.PINCH_ON && h.closedFrames >= 2 && h.speed < T.GRIP_SPEED && calm && o.quickPinch(h, now)) {
+    const fromOpen = now - (h.openT ?? -1e9) < T.QUICK_FROM_OPEN_MS;
+    // tight, short stillness check for target grabs (time-based, so it's the same at 30 or 60 fps)
+    if (pr < T.PINCH_ON && !was) {
+      if (!h.still || this.dU(pinchPt, h.still.at) > T.QUICK_STILL) h.still = { t: now, at: pinchPt };
+    } else h.still = null;
+    const quick = !was && pr < T.PINCH_ON && h.closedFrames >= 2 && calm && fromOpen && o.quickPinch(h, now, pinchPt);
+    if (quick && (quick === "pair" || now - h.still.t >= T.QUICK_STILL_MS)) {
       h.pinched = true; h.dwell = null;                    // quick pinch: no hold needed
     } else if (!was) {
       if (pr < T.PINCH_ON) {
@@ -204,11 +217,14 @@ export class Hands {
     // midpoint, which would otherwise shift whatever is being dropped.
     const releasing = was && !h.pinched;
     if (!releasing) h.pinch = nextPinch;
-    if (h.pinched && !was) o.onPinchStart(h, now);
+    h.pinchRaw = pinchPt;
+    if (h.pinched && !was) { h.pinch = pinchPt; o.onPinchStart(h, now); }   // grab exactly where the fingers met
     if (releasing) { o.onPinchEnd(h, now); h.pinch = nextPinch; }
     if (h.pinched) { o.onPinchMove(h, now); return; }
     if (o.isPaused()) return;
-    const closing = pr <= T.PINCH_ON && h.speed <= T.GRIP_SPEED;   // fingers closing slowly: probably a grab starting
+    // fingers closing slowly: maybe a grab starting — pause playing, but only for the closing moment itself,
+    // so a slow strum with a pick grip (thumb on finger) still plays
+    const closing = pr <= T.PINCH_ON && h.speed <= T.GRIP_SPEED && h.closeT != null && now - h.closeT < T.CLOSING_MS;
     if (closing && o.holdPathWhileClosing) { h.cur = h.prev; h.curT = h.prevT; return; }   // keep the path's start; blur won't break it
     o.onMotion(h, now, closing);
   }
@@ -227,7 +243,7 @@ export function drawHands(g, hands, W, H, { tips = [8, 12] } = {}) {
       continue;
     }
     g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.strokeStyle = `rgba(${T.roseRGB},.5)`; g.lineWidth = 1.5; g.stroke();
-    if (h.dwell) {
+    if (h.dwell && performance.now() - h.dwell.t > 100) {      // only for the longer hold, not quick target grabs
       const k = clamp((performance.now() - h.dwell.t) / TUNE.DWELL_MS, 0, 1);
       g.beginPath(); g.arc(px, py, 13, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.strokeStyle = T.accent; g.lineWidth = 2.5; g.stroke();
     }
