@@ -3,7 +3,7 @@
    variables through js/theme.js, so changing a colour here restyles both the page and the instruments. */
 :root {
   /* dusk: warm charcoal, soft off-white, a muted sand/brass accent */
-  --bg: #121215;
+  --bg: #111218;
   --surface: #19191e;
   --surface2: #202026;
   --line: #2b2a31;
@@ -14,14 +14,21 @@
   --blue: #8fa9bf;         --blue-rgb: 143,169,191;     /* dusty blue */
   --rose: #c79a9a;         --rose-rgb: 199,154,154;     /* dusty rose */
   --danger: #c97a74;       --danger-rgb: 201,122,116;
-  --steel: #c9ccd1;        --bronze: #b89a6c;           /* guitar strings */
+  --steel: #e6e8ec;        --bronze: #dcb27c;           /* guitar strings: bright enough to read on the dark view */
+  /* soft but colourful hues for chords, notes and drum pads (dusk pastels, not neon) */
+  --c1: #e8957a;  /* coral */    --c2: #e2bb6b;  /* gold */     --c3: #6cc2b4;  /* teal */   --c4: #7fb2e8;  /* sky */
+  --c5: #ad9cf0;  /* lavender */ --c6: #e48fb0;  /* rose */     --c7: #f0a96b;  /* peach */  --c8: #79d0d8;  /* aqua */
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
   margin: 0; color: var(--ink);
-  background: radial-gradient(1100px 520px at 15% -8%, #1e1d23 0%, transparent 62%), var(--bg);
+  background:                        /* dusk: a hint of indigo above, teal below */
+    radial-gradient(1100px 560px at 12% -10%, rgba(110, 96, 190, .20) 0%, transparent 62%),
+    radial-gradient(900px 600px at 100% 110%, rgba(60, 150, 160, .13) 0%, transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -61,10 +68,10 @@ button, select { font: inherit; color: inherit; }
 .stageWrap { position: relative; }
 .stage {
   position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px;
-  background: #0d0d10; touch-action: none; cursor: crosshair; user-select: none;
+  background: linear-gradient(160deg, #13131d 0%, #0e0f14 55%, #0d1416 100%); touch-action: none; cursor: crosshair; user-select: none;
 }
 .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stage video { z-index: 0; transform: scaleX(-1); object-fit: fill; opacity: .34; filter: saturate(.55) contrast(.95); }
+.stage video { z-index: 0; transform: scaleX(-1); object-fit: fill; opacity: .36; filter: saturate(.7) contrast(.95); }
 .stage::after {                       /* soft vignette between the camera image and the drawing */
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(8,8,10,.55) 100%);
@@ -92,6 +99,11 @@ input[type=range] { accent-color: var(--accent); }
 #list div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
 #list .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
 .help { color: var(--muted); font-size: 13px; }
+/* last-strum loudness meter */
+.dyn { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.dyn .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
+.dyn .meter i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, rgba(var(--accent-rgb), .35), var(--accent)); transition: width .12s; }
+#dynMark { min-width: 24px; text-align: right; color: var(--accent); font: italic 600 15px Georgia, serif; }
 .help b { color: var(--ink); }
 details { margin-top: 14px; }
 summary { cursor: pointer; color: #cfa36a; font-weight: 500; }

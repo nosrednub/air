@@ -113,7 +113,7 @@ export function runTracker(video, landmarker, onResult) {
 // ---------- hands ----------
 /**
  * Per-hand state shared by the instrument pages. Each hand `h` has:
- *  pts (21 mirrored landmarks), pr (pinch ratio), pinch (smoothed pinch point), tip (smoothed index tip),
+ *  pts (21 mirrored landmarks), pr (pinch ratio), size (smoothed hand size in view widths), pinch (smoothed pinch point), tip (smoothed index tip),
  *  cur / prev (raw positions of the playing fingertips this frame and the frame before, bridged across
  *  short tracking dropouts), curT / prevT, speed, pinched, grab (owned by the page), dwell (hold progress),
  *  lastActionT (set by the page when the hand plays something; blocks grabs briefly).
@@ -175,6 +175,10 @@ export class Hands {
     const nextPinch = fresh ? pinchPt : lerp(h.pinch, pinchPt, T.PINCH_SMOOTH);
     h.tip = fresh ? { ...pts[8] } : lerp(h.tip, pts[8], T.TIP_SMOOTH);
     h.pts = pts; h.pr = pr; h.seen = now;
+    // hand size in the image (wrist → middle knuckle, view widths): lets pages judge motion the same
+    // whether the hand is near the camera or far from it
+    const size = this.dU(pts[0], pts[9]);
+    h.size = fresh || !h.size ? size : h.size * .8 + size * .2;
     h.closedFrames = pr < T.PINCH_ON ? (h.closedFrames || 0) + 1 : 0;
 
     // grab gesture: open → close (from an open hand, recently) → hold still → pinched.

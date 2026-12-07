@@ -110,35 +110,35 @@ const dU = (p, q) => hands.dU(p, q);
 // x, y: centre in view fractions; r: radius in view widths. Pads are drawn as ellipses (seen at an angle).
 const KITS = {
   "Rock kit": [
-    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#c2a76e" },
-    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#cdbb8c" },
-    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#d6d0c4" },
-    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#9db3c2", base: 210 },
-    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#8aa2b5", base: 165 },
-    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#b39465" },
-    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#8f86a6", base: 110 },
-    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#b48e94" },
+    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#e2bb6b" },
+    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#f0a96b" },
+    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#ece6d8" },
+    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#79d0d8", base: 210 },
+    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#7fb2e8", base: 165 },
+    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#d9a95e" },
+    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#ad9cf0", base: 110 },
+    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#e48fb0" },
   ],
   "808 machine": [
-    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#b48e94", boom: 1 },
-    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#d6d0c4" },
-    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#c49c88" },
-    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#cdbb8c" },
-    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#c2a76e" },
-    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#a9b38f" },
-    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#8f86a6", base: 120 },
-    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#9db3c2", base: 220 },
-    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#8f8b95" },
+    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#e48fb0", boom: 1 },
+    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#ece6d8" },
+    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#e8957a" },
+    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#f0a96b" },
+    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#e2bb6b" },
+    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#6cc2b4" },
+    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#ad9cf0", base: 120 },
+    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#79d0d8", base: 220 },
+    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#b9b4c4" },
   ],
   "Hand percussion": [
-    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#a9b38f" },
-    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#b9956a" },
-    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#c9b07a" },
-    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#cfc8b8" },
-    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#bb8f78", base: 190 },
-    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#b58a8a", base: 280 },
-    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#8fa9bf", base: 380 },
-    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#9db3c2", base: 500 },
+    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#6cc2b4" },
+    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#f0a96b" },
+    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#e2bb6b" },
+    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#ece6d8" },
+    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#e8957a", base: 190 },
+    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#e48fb0", base: 280 },
+    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#7fb2e8", base: 380 },
+    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#79d0d8", base: 500 },
   ],
 };
 const KIT_NAMES = Object.keys(KITS);
@@ -490,7 +490,7 @@ function drawPad(g, pad, W, H, now) {
   g.save();
   if (!cym) { g.fillStyle = hexA(pad.color, .12); g.beginPath(); g.ellipse(cx, cy + RY * .5, R, RY, 0, 0, Math.PI); g.fill(); }   // shell side
   const grad = g.createRadialGradient(cx - R * .2, cy - RY * .3, R * .05, cx, cy, R);
-  grad.addColorStop(0, hexA(pad.color, .2 + flash * .35)); grad.addColorStop(1, hexA(pad.color, .05 + flash * .18));
+  grad.addColorStop(0, hexA(pad.color, .26 + flash * .4)); grad.addColorStop(1, hexA(pad.color, .07 + flash * .2));
   g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.fillStyle = doomed ? `rgba(${T.dangerRGB},.35)` : grad; g.fill();
   g.lineWidth = grabbed ? 3 : hovered ? 2.2 : 1.5;
   g.strokeStyle = doomed ? T.danger : grabbed ? T.accent : hexA(pad.color, hovered ? 1 : .75);

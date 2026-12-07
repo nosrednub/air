@@ -66,6 +66,9 @@
       <input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25">
       <label for="sustain">Sustain: <span id="sustainV" class="mono"></span></label>
       <input id="sustain" type="range" min="0.3" max="3" step="0.05" value="1">
+      <label for="sens">Strum sensitivity: <span id="sensV" class="mono"></span></label>
+      <input id="sens" type="range" min="0.5" max="2" step="0.05" value="1">
+      <div class="dyn" title="How hard the last strum was"><span>Last strum</span><div class="meter"><i id="dynBar"></i></div><span class="mono" id="dynMark">—</span></div>
       <h2 style="margin-top:18px">Chord sets</h2>
       <div class="row" id="presets"></div>
       <h2 style="margin-top:18px">Strings</h2>
@@ -82,7 +85,7 @@
   });
 </script>
 <script type="module">
-import { T } from "./js/theme.js";
+import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
 import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
 
@@ -95,6 +98,7 @@ const GRAB_LABEL = 0.035;     // …within this of a chord's name grabs the whol
 const REARM = 0.02;           // after a pluck, fingers must clear the string by this much to pluck it again
 const TURNAROUND_MS = 250;    // …or reverse direction after this long
 const STRUM_TIPS = [8, 12];   // index and middle fingertips both strum
+const REF_HAND = 0.085;       // typical hand size (wrist → middle knuckle) in view widths; strum speeds are scaled to it
 const TRASH = { x: .92, y: .88 };
 const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 
@@ -115,14 +119,15 @@ const ar = () => hands.ar();
 const dU = (p, q) => hands.dU(p, q);
 
 // ---------- settings ----------
-const S = { snap: false, vol: .8, verb: .25, sustain: 1 };
+const S = { snap: false, vol: .8, verb: .25, sustain: 1, sens: 1 };
 function readControls() {
-  S.snap = $("snap").checked; S.vol = +$("vol").value; S.verb = +$("verb").value; S.sustain = +$("sustain").value;
+  S.snap = $("snap").checked; S.vol = +$("vol").value; S.verb = +$("verb").value; S.sustain = +$("sustain").value; S.sens = +$("sens").value;
+  $("sensV").textContent = S.sens.toFixed(2) + "×";
   $("volV").textContent = S.vol.toFixed(2); $("verbV").textContent = S.verb.toFixed(2); $("sustainV").textContent = S.sustain.toFixed(2) + "×";
   if (audio) { const t = audio.ctx.currentTime; audio.master.gain.setTargetAtTime(S.vol, t, .05); audio.wet.gain.setTargetAtTime(S.verb, t, .05); }
   strings.forEach(retune);
 }
-["snap","vol","verb","sustain"].forEach(id => $(id).addEventListener("input", readControls));
+["snap","vol","verb","sustain","sens"].forEach(id => $(id).addEventListener("input", readControls));
 
 // ---------- strings, persistence, undo ----------
 let strings = [], nextId = 1;
@@ -161,6 +166,8 @@ function freqOf(s) {
   return f;
 }
 const hueOf = f => ((hzToMidi(f) % 12 + 12) % 12) * 30;
+const PC_HUE = [0, 5, 1, 6, 2, 3, 7, 4, 0, 5, 1, 6];                   // pitch class → one of the soft hues
+const noteColor = f => hue(PC_HUE[((Math.round(hzToMidi(f)) % 12) + 12) % 12]);
 
 // ---------- chord sets ----------
 // Each chord is a stack of parallel strings, longest (lowest) on top, so one downward sweep strums low → high
@@ -214,7 +221,9 @@ function stepPreset(d) {
 function groups() {
   const m = new Map();
   for (const s of strings) if (s.gid) { if (!m.has(s.gid)) m.set(s.gid, { gid: s.gid, chord: s.chord, strings: [] }); m.get(s.gid).strings.push(s); }
+  let i = 0;
   for (const g of m.values()) {
+    g.color = hue(i++);
     const xs = g.strings.flatMap(s => [s.a.x, s.b.x]), ys = g.strings.flatMap(s => [s.a.y, s.b.y]);
     g.box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
     g.label = { x: (g.box.x0 + g.box.x1) / 2, y: g.box.y0 - .065 };
@@ -255,7 +264,7 @@ function buildAudio() {
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
   verb.buffer = ir;
   const wet = ctx.createGain(); wet.gain.value = S.verb;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -8; comp.ratio.value = 2.5;   // gentle: keeps soft vs hard strums audible
   const master = ctx.createGain(); master.gain.value = S.vol;
   bus.connect(low); low.connect(mid); mid.connect(comp); mid.connect(verb); verb.connect(wet); wet.connect(comp);
   comp.connect(master); master.connect(ctx.destination);
@@ -283,7 +292,7 @@ function pluckBuffer(sr, f, pos, vel) {
   for (let i = 0; i < N; i++) out[i] = shaped[i] - mean;
   for (let i = N; i < n; i++) out[i] = loss * .5 * (out[i - N] + out[i - N - 1 < 0 ? 0 : i - N - 1]);
   let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]));
-  const g = (.25 + .75 * vel) * .85 / (peak || 1), fade = Math.floor(sr * .05);
+  const g = (.05 + .95 * Math.pow(vel, 1.5)) * .9 / (peak || 1), fade = Math.floor(sr * .05);
   for (let i = 0; i < n; i++) out[i] *= g * (i > n - fade ? (n - i) / fade : 1);
   // RMS envelope at 100 Hz, normalised to 1
   const step = Math.floor(sr / 100), env = new Float32Array(Math.ceil(n / step)); let emax = 0;
@@ -292,10 +301,28 @@ function pluckBuffer(sr, f, pos, vel) {
   return { data: out, f0, env };
 }
 
+// Strum dynamics. `speed` is how fast the fingertip crossed the string (view widths / s, measured across
+// the string and scaled to a typical hand size). A gentle brush (~0.15) is barely audible, a hard strum
+// (~3) is full volume, on a log curve that feels even across the range; the sensitivity slider scales it.
+const DYN_SOFT = 0.12, DYN_HARD = 3;
+const strumLevel = speed => clamp(Math.log(Math.max(speed * S.sens, 1e-3) / DYN_SOFT) / Math.log(DYN_HARD / DYN_SOFT), .06, 1);
+const MARKS = [[.2, "pp"], [.38, "p"], [.55, "mp"], [.72, "mf"], [.88, "f"], [2, "ff"]];
+const markOf = level => MARKS.find(([lim]) => level < lim)[1];
+let lastStrum = null;         // { level, x, y, t } — shown as a fading dynamic mark where the hand crossed
+function noteStrum(level, at) {
+  if (lastStrum && performance.now() - lastStrum.t < 120) {           // same sweep through a chord: keep the loudest
+    if (level <= lastStrum.level) return;
+  }
+  lastStrum = { level, x: at.x, y: at.y, t: performance.now() };
+  $("dynBar").style.width = Math.round(level * 100) + "%"; $("dynMark").textContent = markOf(level);
+}
+
 let pluckCount = 0;
-function pluck(s, pos, speed) {
+function pluck(s, pos, speed, at) {
   pluckCount++;
-  const f = freqOf(s), vel = clamp(.3 + speed * .45, .3, 1);
+  const f = freqOf(s), vel = strumLevel(speed);
+  s.lastLevel = vel;
+  if (at) noteStrum(vel, at);
   const sr = audio ? audio.ctx.sampleRate : 44100;
   const p = pluckBuffer(sr, f, clamp(pos, .08, .92), vel);
   s.vib = { t0: performance.now(), pos, amp: vel, env: p.env };
@@ -422,7 +449,15 @@ const side = (p, s) => Math.sign((s.b.x - s.a.x) * (p.y - s.a.y) - (s.b.y - s.a.
 function tryStrum(h, now) {
   const cur = h.cur, prev = h.prev;
   if (!cur) return;
-  const dt = Math.max(1, now - h.prevT) / 1000;
+  const dt = Math.max(1, now - h.prevT) / 1000, r = ar();
+  // each fingertip's velocity this frame (view widths / s); the hand's size makes it distance-independent
+  const vel = cur.map((p, k) => prev ? { x: (p.x - prev[k].x) / dt, y: (p.y - prev[k].y) * r / dt } : { x: 0, y: 0 });
+  const handScale = h.size ? REF_HAND / Math.max(h.size, .03) : 1;
+  const across = (v, s) => {           // speed component perpendicular to the string
+    const dx = s.b.x - s.a.x, dy = (s.b.y - s.a.y) * r, L = Math.hypot(dx, dy) || 1;
+    return Math.abs(v.x * -dy / L + v.y * dx / L);
+  };
+  const lastVel = h.lastVel; h.lastVel = vel;
   for (const s of strings) {
     const sst = (s.strum[h.id] ||= { armed: true, dir: 0, t: 0 });
     if (!prev) continue;
@@ -435,7 +470,9 @@ function tryStrum(h, now) {
       const dir = side(cur[k], s);
       if (!sst.armed && !(dir !== sst.dir && now - sst.t > TURNAROUND_MS && nearest(cur[k], s).d > REARM / 2)) break;
       sst.armed = false; sst.dir = dir; sst.t = now;
-      pluck(s, u, dU(prev[k], cur[k]) / dt); h.lastActionT = now;
+      // speed into the string: this frame and the one before, averaged (one frame alone is noisy)
+      const sp = lastVel?.[k] ? (across(vel[k], s) + across(lastVel[k], s)) / 2 : across(vel[k], s);
+      pluck(s, u, sp * handScale, cur[k]); h.lastActionT = now;
       break;                                         // one pluck per string per frame
     }
   }
@@ -553,14 +590,15 @@ function draw(now) {
     const held = all.some(h => h.pinched && h.grab?.gid === grp.gid);
     const near = all.some(h => !h.pinched && h.pinch && dU(h.pinch, grp.label) < GRAB_LABEL);
     const doomed = held && all.some(h => h.pinched && h.grab?.gid === grp.gid && inTrash(h.pinch));
-    g.fillStyle = doomed ? `rgba(${T.dangerRGB},.14)` : fingerIn || held ? `rgba(${T.accentRGB},.05)` : "rgba(255,255,255,.018)";
-    g.strokeStyle = doomed ? `rgba(${T.dangerRGB},.5)` : fingerIn || held ? `rgba(${T.accentRGB},.3)` : "rgba(255,255,255,.055)";
+    const c = rgbOf(grp.color);
+    g.fillStyle = doomed ? `rgba(${T.dangerRGB},.14)` : `rgba(${c},${fingerIn || held ? .11 : .045})`;
+    g.strokeStyle = doomed ? `rgba(${T.dangerRGB},.5)` : `rgba(${c},${fingerIn || held ? .6 : .2})`;
     g.lineWidth = 1;
     g.beginPath(); g.roundRect((b.x0 - px) * W, (b.y0 - px * 1.5) * H, (b.x1 - b.x0 + 2 * px) * W, (b.y1 - b.y0 + px * 3) * H, 12); g.fill(); g.stroke();
     g.font = `600 ${Math.round(clamp(W * .021, 13, 26))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
     const lx = grp.label.x * W, ly = grp.label.y * H;
-    if (near || held) { g.beginPath(); g.arc(lx, ly, Math.max(17, W * .02), 0, Math.PI * 2); g.strokeStyle = `rgba(${T.accentRGB},.7)`; g.lineWidth = 1.5; g.stroke(); }
-    g.fillStyle = fingerIn || held ? T.accent : `rgba(${T.inkRGB},.7)`;
+    if (near || held) { g.beginPath(); g.arc(lx, ly, Math.max(17, W * .02), 0, Math.PI * 2); g.strokeStyle = `rgba(${c},.8)`; g.lineWidth = 1.5; g.stroke(); }
+    g.fillStyle = `rgba(${c},${fingerIn || held ? 1 : .85})`;
     g.fillText(grp.chord, lx, ly);
     g.textAlign = "left"; g.textBaseline = "alphabetic";
   }
@@ -574,8 +612,10 @@ function draw(now) {
   // plain steel); strings below ~G3 are bronze-wound with a fine winding texture; a soft shadow below and a
   // thin highlight on top give them their round, metallic look.
   const zoom = clamp(W / 1100, .8, 1.7);
+  const groupColor = new Map(groups().map(gr => [gr.gid, gr.color]));
   for (const s of strings) {
     const f = freqOf(s);
+    const col = rgbOf(s.gid ? groupColor.get(s.gid) : noteColor(f));
     const ax = s.a.x * W, ay = s.a.y * H, bx = s.b.x * W, by = s.b.y * H;
     const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
     const up = ny > 0 ? -1 : 1;                              // the normal that points up the screen
@@ -604,17 +644,18 @@ function draw(now) {
         const d = env * shape.scale * maxA * sign;
         g.lineTo(ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d);
       }
-      g.closePath(); g.fillStyle = `rgba(${T.accentRGB},${.05 + ring * .06})`; g.fill();
+      g.closePath(); g.fillStyle = `rgba(${col},${.07 + ring * .09})`; g.fill();
     }
 
     g.lineCap = "round";
-    path(0, gauge * .8 + .8); g.strokeStyle = "rgba(0,0,0,.42)"; g.lineWidth = gauge; g.stroke();          // shadow
+    path(0, 0); g.strokeStyle = `rgba(${col},${.2 + ring * .35})`; g.lineWidth = gauge * 2.6 + 3 * zoom; g.stroke();   // coloured under-glow
+    path(0, gauge * .8 + .8); g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = gauge; g.stroke();          // shadow
     path(0, 0); g.strokeStyle = doomed ? T.danger : wound ? T.bronze : T.steel; g.lineWidth = gauge;       // body
-    if (ring > .02) { g.shadowColor = `rgba(${T.accentRGB},${.25 + ring * .35})`; g.shadowBlur = 4 + ring * 6; }
+    if (ring > .02) { g.shadowColor = `rgba(${col},${.45 + ring * .4})`; g.shadowBlur = 5 + ring * 9; }
     g.stroke(); g.shadowBlur = 0;
     if (wound && !doomed) { path(0, 0); g.setLineDash([.8 * zoom, 1.2 * zoom]); g.strokeStyle = "rgba(35,26,15,.5)"; g.stroke(); g.setLineDash([]); }   // winding
     path(nx * up * gauge * .25, ny * up * gauge * .25);                                                       // highlight
-    g.strokeStyle = wound ? "rgba(255,238,205,.42)" : "rgba(255,255,255,.55)"; g.lineWidth = Math.max(.45, gauge * .33); g.stroke();
+    g.strokeStyle = wound ? "rgba(255,240,212,.55)" : "rgba(255,255,255,.75)"; g.lineWidth = Math.max(.5, gauge * .33); g.stroke();
 
     // ends: small metal posts
     for (const [end, x, y] of [["a", ax, ay], ["b", bx, by]]) {
@@ -624,18 +665,30 @@ function draw(now) {
       grad.addColorStop(0, "#efe9df"); grad.addColorStop(1, "#6f6a62");
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = grad; g.fill();
       g.lineWidth = 1; g.strokeStyle = "rgba(0,0,0,.5)"; g.stroke();
-      if (held || hov) { g.beginPath(); g.arc(x, y, r + 5, 0, Math.PI * 2); g.strokeStyle = `rgba(${T.accentRGB},${held ? .85 : .5})`; g.lineWidth = held ? 2 : 1.25; g.stroke(); }
+      if (held || hov) { g.beginPath(); g.arc(x, y, r + 5, 0, Math.PI * 2); g.strokeStyle = `rgba(${col},${held ? .95 : .6})`; g.lineWidth = held ? 2 : 1.25; g.stroke(); }
     }
     if (s.gid) {   // chord strings: just the note, small, past the right-hand end
       const [rx, ry] = ax > bx ? [ax, ay] : [bx, by];
       const atEdge = rx > W - 28;    // no room past the right end → tuck the label just above the string, inside
-      g.font = "500 10px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${T.inkRGB},.42)`; g.textBaseline = "middle";
+      g.font = "500 10px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.75)`; g.textBaseline = "middle";
       g.textAlign = atEdge ? "right" : "left";
       g.fillText(noteName(f), atEdge ? rx - 12 : rx + 9, atEdge ? ry - 8 : ry); g.textAlign = "left"; g.textBaseline = "alphabetic";
     } else {
       const mx = (ax + bx) / 2 + nx * up * 18, my = (ay + by) / 2 + ny * up * 18;
-      g.font = "500 11px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${T.inkRGB},.55)`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "500 11px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.85)`; g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`${noteName(f)} · ${f.toFixed(0)} Hz`, mx, my); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    }
+  }
+
+  // dynamic marking of the last strum (pp … ff), fading where the hand crossed
+  if (lastStrum) {
+    const age = (performance.now() - lastStrum.t) / 900;
+    if (age < 1) {
+      g.globalAlpha = (1 - age) * .9;
+      g.font = `italic 600 ${Math.round((15 + lastStrum.level * 12) * zoom)}px Georgia, "Times New Roman", serif`;
+      g.fillStyle = T.accent; g.textBaseline = "middle";
+      g.fillText(markOf(lastStrum.level), lastStrum.x * W + 16, lastStrum.y * H - 12 - age * 10);
+      g.globalAlpha = 1; g.textBaseline = "alphabetic";
     }
   }
 
@@ -673,9 +726,9 @@ function frame(now) {
   draw(now);
   if (now - lastList > 200) {
     lastList = now;
-    const sw = f => `<span class="sw" style="background:hsl(${hueOf(f)},22%,62%)"></span>`;
+    const sw = f => `<span class="sw" style="background:${noteColor(f)}"></span>`;
     const rowsHtml = [
-      ...groups().map(g => `<div><span>${sw(freqOf(g.strings[0]))}<b>${g.chord}</b></span><span>${g.strings.map(s => noteName(freqOf(s))).join(" ")}</span></div>`),
+      ...groups().map(g => `<div><span><span class="sw" style="background:${g.color}"></span><b>${g.chord}</b></span><span>${g.strings.map(s => noteName(freqOf(s))).join(" ")}</span></div>`),
       ...strings.filter(s => !s.gid).map(s => { const f = freqOf(s); return `<div><span>${sw(f)}${noteName(f)}</span><span>${f.toFixed(1)} Hz</span></div>`; }),
     ];
     $("list").innerHTML = rowsHtml.length ? rowsHtml.join("") : `<div class="help">No strings yet.</div>`;
