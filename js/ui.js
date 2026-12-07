@@ -1,6 +1,7 @@
 // Shared in-view interface for the "Play the …" pages: the button bar and menus you can use by
 // pinch-and-hold (or mouse), full screen, status toasts, and undo history.
 
+import { T } from "./theme.js";
 export const BAR = 0.095;                    // button bar height, in view heights
 export const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 export const hitRect = (p, r, pad = 0) => !!p && p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
@@ -32,12 +33,12 @@ export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full 
 
 /** aims: points (view fractions) of open hands / the mouse, used for hover highlights. */
 export function drawBar(g, items, aims, W, H) {
-  g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, W, BAR * H);
-  g.font = `700 ${Math.round(clamp(W * .0135, 11, 19))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(10,10,12,.5)"; g.fillRect(0, 0, W, BAR * H);
+  g.font = `600 ${Math.round(clamp(W * .0135, 11, 19))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   for (const it of items) {
     const hot = aims.some(p => hitRect(p, it, .008));
-    roundBox(g, it, W, H, 10, hot ? "rgba(200,255,46,.28)" : it.on ? "rgba(200,255,46,.16)" : "rgba(255,255,255,.09)", hot || it.on ? "#c8ff2e" : "rgba(255,255,255,.2)");
-    g.fillStyle = hot || it.on ? "#c8ff2e" : "#f4f4ee";
+    roundBox(g, it, W, H, 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
+    g.fillStyle = hot || it.on ? T.accent : T.ink;
     g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H);
   }
   g.textAlign = "left"; g.textBaseline = "alphabetic";
@@ -54,13 +55,13 @@ export function gridTiles(names, cols, box, gx = .015, gy = .025) {
 }
 /** Full-view menu overlay. drawTile(g, tile, { x, y, w, h, hot, cur }) draws a tile's contents. */
 export function drawMenu(g, tiles, aims, W, H, { title, titleY = .15, current, drawTile }) {
-  g.fillStyle = "rgba(5,5,8,.84)"; g.fillRect(0, BAR * H, W, H - BAR * H);
+  g.fillStyle = "rgba(14,14,17,.88)"; g.fillRect(0, BAR * H, W, H - BAR * H);
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#c8ff2e"; g.font = `800 ${Math.round(clamp(W * .02, 14, 30))}px system-ui`;
+  g.fillStyle = T.accent; g.font = `600 ${Math.round(clamp(W * .02, 14, 30))}px system-ui`;
   g.fillText(title, W / 2, titleY * H);
   for (const t of tiles) {
     const hot = aims.some(p => hitRect(p, t, .005)), cur = t.name === current;
-    roundBox(g, t, W, H, 16, hot ? "rgba(200,255,46,.22)" : "rgba(255,255,255,.07)", hot || cur ? "#c8ff2e" : "rgba(255,255,255,.18)");
+    roundBox(g, t, W, H, 16, hot ? `rgba(${T.accentRGB},.14)` : "rgba(255,255,255,.04)", hot || cur ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.12)");
     drawTile(g, t, { x: t.x0 * W, y: t.y0 * H, w: (t.x1 - t.x0) * W, h: (t.y1 - t.y0) * H, hot, cur });
   }
   g.textAlign = "left"; g.textBaseline = "alphabetic";
@@ -77,8 +78,8 @@ export function drawToast(g, toast, W, H) {
   g.font = `600 ${Math.round(clamp(W * .012, 12, 18))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   const w = g.measureText(toast.msg).width + 32, hgt = 34, x = W / 2 - w / 2, y = H - hgt - 14;
   g.globalAlpha = clamp((3500 - (performance.now() - toast.t)) / 500, 0, 1);
-  g.beginPath(); g.roundRect(x, y, w, hgt, 17); g.fillStyle = toast.kind === "err" ? "rgba(90,20,30,.92)" : "rgba(20,30,5,.92)"; g.fill();
-  g.fillStyle = toast.kind === "err" ? "#ffb3b8" : "#c8ff2e"; g.fillText(toast.msg, W / 2, y + hgt / 2);
+  g.beginPath(); g.roundRect(x, y, w, hgt, 17); g.fillStyle = toast.kind === "err" ? `rgba(${T.dangerRGB},.22)` : "rgba(30,28,24,.94)"; g.fill();
+  g.fillStyle = toast.kind === "err" ? "#e3b1ab" : T.accent; g.fillText(toast.msg, W / 2, y + hgt / 2);
   g.globalAlpha = 1; g.textAlign = "left"; g.textBaseline = "alphabetic";
 }
 

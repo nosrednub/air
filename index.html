@@ -4,53 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Air Synth — Hand Tracking</title>
-<style>
-  :root {
-    --bg: #0b0b0d; --surface: #151518; --surface2: #1d1d22; --line: #2c2c33;
-    --ink: #f4f4ee; --muted: #9a9aa3; --lime: #c8ff2e; --pink: #ff4fd8; --cyan: #4fe8ff; --amber: #ffb02e;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  nav { display: flex; align-items: center; gap: 12px; font-size: 13px; margin-bottom: 6px; letter-spacing: .12em; }
-  nav a { color: var(--muted); text-decoration: none; }
-  nav a.on { color: var(--lime); }
-  nav .sep { color: #5c5c66; letter-spacing: 0; }
-  nav a:hover { color: var(--ink); }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
-  .eyebrow { color: var(--lime); font-size: 11px; letter-spacing: .28em; margin: 0; }
-  h1 { font-size: clamp(28px, 5vw, 48px); line-height: 1; margin: 6px 0 8px; }
-  .sub { color: var(--muted); margin: 0; max-width: 640px; }
-  button, select { font: inherit; color: inherit; }
-  .btn { min-height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
-  .btn.primary { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 700; }
-  .btn:disabled { opacity: .55; cursor: default; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
-  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
-  .stage { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 14px; overflow: hidden; touch-action: none; cursor: crosshair; }
-  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .stage video { transform: scaleX(-1); object-fit: fill; opacity: .55; }
-  .placeholder { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; pointer-events: none; }
-  #status { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--surface2); font-size: 14px; }
-  #status.err { background: #2a0f12; color: #ffb3b8; border: 1px solid #5a1d24; }
-  #status.ok { background: #1c2a05; color: var(--lime); }
-  .readout { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .stat { background: var(--surface2); border-radius: 12px; padding: 10px; }
-  .stat .k { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
-  .stat .v { font-size: 22px; font-weight: 700; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
-  select, input[type=range] { width: 100%; }
-  select { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-  input[type=range] { accent-color: var(--lime); }
-  .help { color: var(--muted); font-size: 13px; }
-  .help b { color: var(--ink); }
-  details { margin-top: 14px; }
-  summary { cursor: pointer; color: var(--amber); font-weight: 600; }
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
@@ -126,6 +80,7 @@
   });
 </script>
 <script type="module">
+import { T } from "./js/theme.js";
 // Camera + MediaPipe hand tracking are shared with the other pages (js/hands.js).
 import { loadLandmarker, openCamera, closeCamera, runTracker } from "./js/hands.js";
 
@@ -372,10 +327,10 @@ function draw(notes, idx, playing, leadLive, auxLive) {
   for (let i = 0; i < notes.length; i++) {
     const ly = (0.88 - (i / (notes.length - 1)) * 0.76) * H;
     const hot = playing && i === idx;
-    g.strokeStyle = hot ? "rgba(200,255,46,.85)" : "rgba(255,255,255,.08)";
+    g.strokeStyle = hot ? `rgba(${T.accentRGB},.85)` : "rgba(255,255,255,.08)";
     g.lineWidth = hot ? 2 : 1;
     g.beginPath(); g.moveTo(0, ly); g.lineTo(W, ly); g.stroke();
-    g.fillStyle = hot ? "#c8ff2e" : "rgba(255,255,255,.35)";
+    g.fillStyle = hot ? T.accent : "rgba(255,255,255,.35)";
     g.fillText(midiName(notes[i]), 8, ly - 4);
   }
 
@@ -383,19 +338,19 @@ function draw(notes, idx, playing, leadLive, auxLive) {
     const P = h.pts.map(p => ({ x: p.x * W, y: p.y * H }));
     g.strokeStyle = color; g.lineWidth = 3; g.lineCap = "round";
     for (const [a, b] of BONES) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
-    g.fillStyle = "#f4f4ee";
+    g.fillStyle = T.ink;
     for (const p of P) { g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.fill(); }
     const pinched = h.pinch < 0.2;
-    g.strokeStyle = pinched ? "#c8ff2e" : "#ff4fd8"; g.lineWidth = 2; g.setLineDash([4, 4]);
+    g.strokeStyle = pinched ? T.accent : T.rose; g.lineWidth = 2; g.setLineDash([4, 4]);
     g.beginPath(); g.moveTo(P[4].x, P[4].y); g.lineTo(P[8].x, P[8].y); g.stroke(); g.setLineDash([]);
     g.fillStyle = color; g.beginPath(); g.arc(h.x * W, h.y * H, 9, 0, Math.PI * 2); g.fill();
-    g.fillStyle = color; g.font = "700 12px ui-monospace, Menlo, monospace";
+    g.fillStyle = color; g.font = "600 12px ui-monospace, Menlo, monospace";
     g.fillText(`${label} · ${pinched ? "PINCHED" : "pinch " + Math.round(h.pinch * 100) + "%"}`, h.x * W + 14, h.y * H - 14);
   };
-  if (leadLive && hands.lead.pts) drawHand(hands.lead, "#c8ff2e", "PITCH/FILTER");
-  if (auxLive && hands.aux.pts) drawHand(hands.aux, "#4fe8ff", "VOL/ECHO");
+  if (leadLive && hands.lead.pts) drawHand(hands.lead, T.accent, "PITCH/FILTER");
+  if (auxLive && hands.aux.pts) drawHand(hands.aux, T.blue, "VOL/ECHO");
   if (pointer.active && !leadLive) {
-    g.fillStyle = "#ff4fd8"; g.beginPath(); g.arc(pointer.x * W, pointer.y * H, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = T.rose; g.beginPath(); g.arc(pointer.x * W, pointer.y * H, 12, 0, Math.PI * 2); g.fill();
   }
 }
 

@@ -3,6 +3,7 @@
 // per-hand state (mirrored landmarks, strum/hit paths that survive tracking dropouts, the
 // open → pinch → hold-still grab gesture), and drawing the hands. Improve tracking here and every page gets it.
 
+import { T } from "./theme.js";
 export const MP_VERSION = "0.10.14";
 const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
@@ -214,19 +215,19 @@ export function drawHands(g, hands, W, H, { tips = [8, 12] } = {}) {
   for (const h of hands) {
     if (h.id === "mouse" || !h.pts) continue;
     const P = h.pts.map(p => ({ x: p.x * W, y: p.y * H }));
-    g.strokeStyle = "rgba(244,244,238,.32)"; g.lineWidth = 2;
+    g.strokeStyle = `rgba(${T.inkRGB},.26)`; g.lineWidth = 1.5;
     for (const [a, b] of BONES) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
     const px = h.pinch.x * W, py = h.pinch.y * H;
     if (h.pinched) {
-      g.beginPath(); g.arc(px, py, 11, 0, Math.PI * 2); g.fillStyle = h.grab?.type === "free" ? "#ff4fd8" : "#c8ff2e"; g.fill();
+      g.beginPath(); g.arc(px, py, 8, 0, Math.PI * 2); g.fillStyle = h.grab?.type === "free" ? T.rose : T.accent; g.fill();
       continue;
     }
-    g.beginPath(); g.arc(px, py, 9, 0, Math.PI * 2); g.strokeStyle = "rgba(255,79,216,.7)"; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.strokeStyle = `rgba(${T.roseRGB},.5)`; g.lineWidth = 1.5; g.stroke();
     if (h.dwell) {
       const k = clamp((performance.now() - h.dwell.t) / TUNE.DWELL_MS, 0, 1);
-      g.beginPath(); g.arc(px, py, 16, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.strokeStyle = "#c8ff2e"; g.lineWidth = 4; g.stroke();
+      g.beginPath(); g.arc(px, py, 13, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.strokeStyle = T.accent; g.lineWidth = 2.5; g.stroke();
     }
     const ready = h.pr > TUNE.PINCH_ON;
-    for (const i of tips) { g.beginPath(); g.arc(P[i].x, P[i].y, ready ? 7 : 5, 0, Math.PI * 2); g.fillStyle = ready ? "#4fe8ff" : "rgba(79,232,255,.45)"; g.fill(); }
+    for (const i of tips) { g.beginPath(); g.arc(P[i].x, P[i].y, ready ? 5 : 4, 0, Math.PI * 2); g.fillStyle = ready ? `rgba(${T.blueRGB},.9)` : `rgba(${T.blueRGB},.4)`; g.fill(); }
   }
 }

@@ -1,0 +1,103 @@
+/* Shared look for the "Play the …" pages.
+   The palette below is the single source of truth: the canvas drawing code reads these same
+   variables through js/theme.js, so changing a colour here restyles both the page and the instruments. */
+:root {
+  /* dusk: warm charcoal, soft off-white, a muted sand/brass accent */
+  --bg: #121215;
+  --surface: #19191e;
+  --surface2: #202026;
+  --line: #2b2a31;
+  --ink: #e7e2d9;          --ink-rgb: 231,226,217;
+  --muted: #8f8b95;
+  --accent: #d4b483;       --accent-rgb: 212,180,131;   /* sand / brass */
+  --accent-ink: #1d1912;
+  --blue: #8fa9bf;         --blue-rgb: 143,169,191;     /* dusty blue */
+  --rose: #c79a9a;         --rose-rgb: 199,154,154;     /* dusty rose */
+  --danger: #c97a74;       --danger-rgb: 201,122,116;
+  --steel: #c9ccd1;        --bronze: #b89a6c;           /* guitar strings */
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; color: var(--ink);
+  background: radial-gradient(1100px 520px at 15% -8%, #1e1d23 0%, transparent 62%), var(--bg);
+  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1280px; margin: 0 auto; padding: 22px 18px 44px; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+nav { display: flex; align-items: center; gap: 12px; font-size: 12.5px; margin-bottom: 8px; letter-spacing: .14em; }
+nav a { color: var(--muted); text-decoration: none; transition: color .2s; }
+nav a:hover { color: var(--ink); }
+nav a.on { color: var(--accent); }
+nav .sep { color: #55525c; letter-spacing: 0; }
+
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+h1 { font-size: clamp(28px, 4.6vw, 44px); line-height: 1.05; font-weight: 600; letter-spacing: -.015em; margin: 6px 0 8px; }
+.sub { color: var(--muted); margin: 0; max-width: 660px; }
+h2 { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin: 4px 0 10px; }
+
+button, select { font: inherit; color: inherit; }
+.btn {
+  min-height: 42px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); font-weight: 500;
+  transition: border-color .2s, background .2s, color .2s;
+}
+.btn:hover { border-color: #3d3b44; background: var(--surface2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.primary:hover { background: #dcc096; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.preset { min-height: 34px; padding: 0 12px; font-size: 13px; }
+.btn.preset.on { border-color: rgba(var(--accent-rgb), .55); color: var(--accent); background: rgba(var(--accent-rgb), .08); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+
+/* the camera view */
+.stageWrap { position: relative; }
+.stage {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px;
+  background: #0d0d10; touch-action: none; cursor: crosshair; user-select: none;
+}
+.stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage video { z-index: 0; transform: scaleX(-1); object-fit: fill; opacity: .34; filter: saturate(.55) contrast(.95); }
+.stage::after {                       /* soft vignette between the camera image and the drawing */
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(8,8,10,.55) 100%);
+}
+.stage canvas { z-index: 2; }
+.placeholder { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; pointer-events: none; }
+/* full screen: the camera view fills the monitor, centred, keeping the camera's shape */
+.stageWrap:fullscreen { background: #0b0b0d; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
+.stageWrap:fullscreen .stage { width: min(100vw, calc(100vh * var(--ar, 1.7778))); border-radius: 0; }
+
+#status { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--surface2); font-size: 14px; color: #c9c4bb; }
+#status.ok { background: rgba(var(--accent-rgb), .09); color: var(--accent); }
+#status.err { background: rgba(var(--danger-rgb), .1); color: #e3b1ab; border: 1px solid rgba(var(--danger-rgb), .3); }
+
+/* side panel */
+.gest { margin: 0 0 14px; padding: 0; list-style: none; font-size: 13.5px; color: #cfcac1; }
+.gest li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.gest b { color: var(--accent); font-weight: 600; }
+label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+select, input[type=range] { width: 100%; }
+select { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+input[type=range] { accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; margin-top: 12px; }
+#list { font-size: 13px; margin-top: 8px; }
+#list div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
+#list .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.help { color: var(--muted); font-size: 13px; }
+.help b { color: var(--ink); }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: #cfa36a; font-weight: 500; }
+
+/* Play the Air readout */
+.readout { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat { background: var(--surface2); border-radius: 12px; padding: 10px; }
+.stat .k { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.stat .v { font-size: 22px; font-weight: 600; }

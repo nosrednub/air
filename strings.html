@@ -4,60 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play the Strings — Hand Tracking</title>
-<style>
-  :root {
-    --bg: #0b0b0d; --surface: #151518; --surface2: #1d1d22; --line: #2c2c33;
-    --ink: #f4f4ee; --muted: #9a9aa3; --lime: #c8ff2e; --pink: #ff4fd8; --cyan: #4fe8ff; --amber: #ffb02e;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  nav { display: flex; align-items: center; gap: 12px; font-size: 13px; margin-bottom: 6px; letter-spacing: .12em; }
-  nav a:hover { color: var(--ink); }
-  nav a { color: var(--muted); text-decoration: none; }
-  nav a.on { color: var(--lime); }
-  nav .sep { color: #5c5c66; letter-spacing: 0; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
-  h1 { font-size: clamp(28px, 5vw, 48px); line-height: 1; margin: 6px 0 8px; }
-  .sub { color: var(--muted); margin: 0; max-width: 660px; }
-  button { font: inherit; color: inherit; }
-  .btn { min-height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
-  .btn.primary { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 700; }
-  .btn:disabled { opacity: .55; cursor: default; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
-  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
-  .stageWrap { position: relative; }
-  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; touch-action: none; cursor: crosshair; user-select: none; }
-  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .stage video { transform: scaleX(-1); object-fit: fill; opacity: .45; }
-  /* full screen: the camera view fills the monitor, centred, keeping the camera's shape */
-  .stageWrap:fullscreen { background: #000; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
-  .stageWrap:fullscreen .stage { width: min(100vw, calc(100vh * var(--ar, 1.7778))); border-radius: 0; }
-  .placeholder { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; pointer-events: none; }
-  #status { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--surface2); font-size: 14px; }
-  #status.err { background: #2a0f12; color: #ffb3b8; border: 1px solid #5a1d24; }
-  #status.ok { background: #1c2a05; color: var(--lime); }
-  h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 4px 0 10px; }
-  .gest { margin: 0 0 14px; padding: 0; list-style: none; font-size: 13.5px; }
-  .gest li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .gest b { color: var(--lime); }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
-  input[type=range] { width: 100%; accent-color: var(--lime); }
-  .check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; margin-top: 12px; }
-  #list { font-size: 13px; margin-top: 8px; }
-  #list div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
-  #list .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-  .help { color: var(--muted); font-size: 13px; }
-  .btn.preset { min-height: 34px; padding: 0 12px; font-size: 13px; }
-  .btn.preset.on { border-color: var(--lime); color: var(--lime); }
-  .help b { color: var(--ink); }
-  details { margin-top: 14px; }
-  summary { cursor: pointer; color: var(--amber); font-weight: 600; }
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
@@ -135,6 +82,7 @@
   });
 </script>
 <script type="module">
+import { T } from "./js/theme.js";
 import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
 import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
 
@@ -592,27 +540,27 @@ function draw(now) {
   const movable = h => h.pinched && (h.grab?.type === "body" || h.grab?.type === "group");
   const holdingBody = all.some(movable);
   const overTrash = all.some(h => movable(h) && inTrash(h.pinch));
-  g.fillStyle = overTrash ? "rgba(255,70,90,.35)" : holdingBody ? "rgba(255,70,90,.15)" : "rgba(255,255,255,.04)";
+  g.fillStyle = overTrash ? `rgba(${T.dangerRGB},.3)` : holdingBody ? `rgba(${T.dangerRGB},.12)` : "rgba(255,255,255,.025)";
   g.fillRect(TRASH.x * W, TRASH.y * H, W - TRASH.x * W, H - TRASH.y * H);
-  g.font = `${Math.round(Math.min(W, H) * .045)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-  g.globalAlpha = holdingBody ? 1 : .35; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
+  g.font = `${Math.round(Math.min(W, H) * .04)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = holdingBody ? .9 : .25; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
   g.textAlign = "left"; g.textBaseline = "alphabetic";
 
-  // chord zones: box + name; lit when a finger is inside, outlined when a pinch could grab the name
+  // chord zones: a faint box + name; warmed when a finger is inside, ringed when a pinch could grab the name
   for (const grp of groups()) {
     const b = grp.box, px = .022;
     const fingerIn = all.some(h => !h.pinched && h.tip && inBox(h.tip, b));
     const held = all.some(h => h.pinched && h.grab?.gid === grp.gid);
     const near = all.some(h => !h.pinched && h.pinch && dU(h.pinch, grp.label) < GRAB_LABEL);
     const doomed = held && all.some(h => h.pinched && h.grab?.gid === grp.gid && inTrash(h.pinch));
-    g.fillStyle = doomed ? "rgba(255,70,90,.18)" : fingerIn || held ? "rgba(200,255,46,.08)" : "rgba(255,255,255,.035)";
-    g.strokeStyle = doomed ? "rgba(255,70,90,.6)" : fingerIn || held ? "rgba(200,255,46,.45)" : "rgba(255,255,255,.08)";
+    g.fillStyle = doomed ? `rgba(${T.dangerRGB},.14)` : fingerIn || held ? `rgba(${T.accentRGB},.05)` : "rgba(255,255,255,.018)";
+    g.strokeStyle = doomed ? `rgba(${T.dangerRGB},.5)` : fingerIn || held ? `rgba(${T.accentRGB},.3)` : "rgba(255,255,255,.055)";
     g.lineWidth = 1;
     g.beginPath(); g.roundRect((b.x0 - px) * W, (b.y0 - px * 1.5) * H, (b.x1 - b.x0 + 2 * px) * W, (b.y1 - b.y0 + px * 3) * H, 12); g.fill(); g.stroke();
-    g.font = `800 ${Math.round(clamp(W * .024, 14, 30))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `600 ${Math.round(clamp(W * .021, 13, 26))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
     const lx = grp.label.x * W, ly = grp.label.y * H;
-    if (near || held) { g.beginPath(); g.arc(lx, ly, Math.max(18, W * .022), 0, Math.PI * 2); g.strokeStyle = "#c8ff2e"; g.lineWidth = 2; g.stroke(); }
-    g.fillStyle = fingerIn || held ? "#c8ff2e" : "rgba(244,244,238,.8)";
+    if (near || held) { g.beginPath(); g.arc(lx, ly, Math.max(17, W * .02), 0, Math.PI * 2); g.strokeStyle = `rgba(${T.accentRGB},.7)`; g.lineWidth = 1.5; g.stroke(); }
+    g.fillStyle = fingerIn || held ? T.accent : `rgba(${T.inkRGB},.7)`;
     g.fillText(grp.chord, lx, ly);
     g.textAlign = "left"; g.textBaseline = "alphabetic";
   }
@@ -622,62 +570,72 @@ function draw(now) {
   for (const h of all) if (h.pinch && !h.pinched)
     for (const s of strings) for (const end of ["a", "b"]) if (dU(h.pinch, s[end]) < GRAB_END) hover.add(s.id + end);
 
+  // Guitar strings: thin metal. Gauge follows pitch like a real set (low E ≈ 2.4 px wound, high e ≈ 0.9 px
+  // plain steel); strings below ~G3 are bronze-wound with a fine winding texture; a soft shadow below and a
+  // thin highlight on top give them their round, metallic look.
+  const zoom = clamp(W / 1100, .8, 1.7);
   for (const s of strings) {
-    const f = freqOf(s), hue = hueOf(f);
+    const f = freqOf(s);
     const ax = s.a.x * W, ay = s.a.y * H, bx = s.b.x * W, by = s.b.y * H;
     const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+    const up = ny > 0 ? -1 : 1;                              // the normal that points up the screen
     const shape = stringShape(s, now);
-    const maxA = Math.min(L * .12, s.gid ? .04 * H * .5 : 46);   // chord strings sit close together
-    const thick = clamp(1 + 3.2 * (220 / f), 1.2, 5);
+    const maxA = Math.min(L * .1, s.gid ? .04 * H * .5 : 40);   // chord strings sit close together
+    const gauge = clamp(2.5 - 1.6 * Math.log2(f / 82.4) / 3, .85, 2.6) * zoom;
+    const wound = f < 220;
     const doomed = all.some(h => h.pinched && inTrash(h.pinch) && ((h.grab?.type === "body" && h.grab.s === s) || (h.grab?.type === "group" && h.grab.gid === s.gid)));
-    const col = doomed ? "255,80,90" : null;
+    const ring = shape ? clamp(s.vib.env[Math.floor((now - s.vib.t0) / 10)] * s.vib.amp, 0, 1) : 0;
 
-    // faint blur envelope while ringing — the "motion blur" of a fast-vibrating string
-    if (shape) {
-      g.beginPath();
-      for (let i = 0; i <= 48; i++) {
-        const u = i / 48; let env = 0;
-        for (let n = 1; n <= HARM; n++) env += Math.abs(Math.sin(n * Math.PI * clamp(s.vib.pos, .05, .95)) / (n * n) * Math.sin(n * Math.PI * u));
-        const d = env * shape.scale * maxA;
-        g.lineTo(ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d);
-      }
-      for (let i = 48; i >= 0; i--) {
-        const u = i / 48; let env = 0;
-        for (let n = 1; n <= HARM; n++) env += Math.abs(Math.sin(n * Math.PI * clamp(s.vib.pos, .05, .95)) / (n * n) * Math.sin(n * Math.PI * u));
-        const d = env * shape.scale * maxA;
-        g.lineTo(ax + (bx - ax) * u - nx * d, ay + (by - ay) * u - ny * d);
-      }
-      g.closePath(); g.fillStyle = `hsla(${hue},100%,65%,.13)`; g.fill();
-    }
-
-    g.beginPath();
+    // the (possibly vibrating) centre line, built once and stroked in layers
+    const pts = [];
     for (let i = 0; i <= 64; i++) {
       const u = i / 64; let d = 0;
       if (shape) { for (let n = 1; n <= HARM; n++) d += shape.coef[n - 1] * Math.sin(n * Math.PI * u); d *= shape.scale * maxA; }
-      const x = ax + (bx - ax) * u + nx * d, y = ay + (by - ay) * u + ny * d;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
+      pts.push([ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d]);
     }
-    g.lineWidth = thick; g.lineCap = "round";
-    g.strokeStyle = col ? `rgb(${col})` : `hsl(${hue},95%,${shape ? 72 : 62}%)`;
-    g.shadowColor = col ? `rgb(${col})` : `hsl(${hue},100%,60%)`; g.shadowBlur = shape ? 18 : 6;
-    g.stroke(); g.shadowBlur = 0;
+    const path = (ox, oy) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy)); };
 
+    // faint blur envelope while ringing — the shimmer of a fast-vibrating string
+    if (shape) {
+      g.beginPath();
+      for (const sign of [1, -1]) for (let i = 0; i <= 48; i++) {
+        const u = sign > 0 ? i / 48 : 1 - i / 48; let env = 0;
+        for (let n = 1; n <= HARM; n++) env += Math.abs(Math.sin(n * Math.PI * clamp(s.vib.pos, .05, .95)) / (n * n) * Math.sin(n * Math.PI * u));
+        const d = env * shape.scale * maxA * sign;
+        g.lineTo(ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d);
+      }
+      g.closePath(); g.fillStyle = `rgba(${T.accentRGB},${.05 + ring * .06})`; g.fill();
+    }
+
+    g.lineCap = "round";
+    path(0, gauge * .8 + .8); g.strokeStyle = "rgba(0,0,0,.42)"; g.lineWidth = gauge; g.stroke();          // shadow
+    path(0, 0); g.strokeStyle = doomed ? T.danger : wound ? T.bronze : T.steel; g.lineWidth = gauge;       // body
+    if (ring > .02) { g.shadowColor = `rgba(${T.accentRGB},${.25 + ring * .35})`; g.shadowBlur = 4 + ring * 6; }
+    g.stroke(); g.shadowBlur = 0;
+    if (wound && !doomed) { path(0, 0); g.setLineDash([.8 * zoom, 1.2 * zoom]); g.strokeStyle = "rgba(35,26,15,.5)"; g.stroke(); g.setLineDash([]); }   // winding
+    path(nx * up * gauge * .25, ny * up * gauge * .25);                                                       // highlight
+    g.strokeStyle = wound ? "rgba(255,238,205,.42)" : "rgba(255,255,255,.55)"; g.lineWidth = Math.max(.45, gauge * .33); g.stroke();
+
+    // ends: small metal posts
     for (const [end, x, y] of [["a", ax, ay], ["b", bx, by]]) {
       const held = all.some(h => h.pinched && ((h.grab?.s === s && (h.grab.end === end || h.grab.type === "body")) || (h.grab?.type === "group" && h.grab.gid === s.gid)));
-      g.beginPath(); g.arc(x, y, held ? 10 : hover.has(s.id + end) ? 9 : 6, 0, Math.PI * 2);
-      g.fillStyle = held ? "#c8ff2e" : hover.has(s.id + end) ? "#fff" : "#2a2a30"; g.fill();
-      g.lineWidth = 2; g.strokeStyle = `hsl(${hue},95%,62%)`; g.stroke();
+      const hov = hover.has(s.id + end), r = (2.6 + gauge * .45) * (held ? 1.25 : 1);
+      const grad = g.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r);
+      grad.addColorStop(0, "#efe9df"); grad.addColorStop(1, "#6f6a62");
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = grad; g.fill();
+      g.lineWidth = 1; g.strokeStyle = "rgba(0,0,0,.5)"; g.stroke();
+      if (held || hov) { g.beginPath(); g.arc(x, y, r + 5, 0, Math.PI * 2); g.strokeStyle = `rgba(${T.accentRGB},${held ? .85 : .5})`; g.lineWidth = held ? 2 : 1.25; g.stroke(); }
     }
-    if (s.gid) {   // chord strings: just the note, small, past the right-hand peg
+    if (s.gid) {   // chord strings: just the note, small, past the right-hand end
       const [rx, ry] = ax > bx ? [ax, ay] : [bx, by];
-      const atEdge = rx > W - 28;    // no room past the right peg → tuck the label just above the string, inside
-      g.font = "600 10px ui-monospace, Menlo, monospace"; g.fillStyle = `hsla(${hue},95%,72%,.85)`; g.textBaseline = "middle";
+      const atEdge = rx > W - 28;    // no room past the right end → tuck the label just above the string, inside
+      g.font = "500 10px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${T.inkRGB},.42)`; g.textBaseline = "middle";
       g.textAlign = atEdge ? "right" : "left";
-      g.fillText(noteName(f), atEdge ? rx - 12 : rx + 10, atEdge ? ry - 8 : ry); g.textAlign = "left"; g.textBaseline = "alphabetic";
+      g.fillText(noteName(f), atEdge ? rx - 12 : rx + 9, atEdge ? ry - 8 : ry); g.textAlign = "left"; g.textBaseline = "alphabetic";
     } else {
-      const mx = (ax + bx) / 2 + nx * -22, my = (ay + by) / 2 + ny * -22;
-      g.font = "700 12px ui-monospace, Menlo, monospace"; g.fillStyle = `hsl(${hue},95%,72%)`; g.textAlign = "center";
-      g.fillText(`${noteName(f)} · ${f.toFixed(0)} Hz`, mx, my); g.textAlign = "left";
+      const mx = (ax + bx) / 2 + nx * up * 18, my = (ay + by) / 2 + ny * up * 18;
+      g.font = "500 11px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${T.inkRGB},.55)`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${noteName(f)} · ${f.toFixed(0)} Hz`, mx, my); g.textAlign = "left"; g.textBaseline = "alphabetic";
     }
   }
 
@@ -686,9 +644,9 @@ function draw(now) {
   if (ce) {
     const [p, q] = ce, ok = dU(p, q) >= MIN_LEN;
     const f = clamp(fref / Math.max(dU(p, q), .02), 50, 1800);
-    g.setLineDash([8, 6]); g.lineWidth = 2.5; g.strokeStyle = ok ? "#c8ff2e" : "rgba(255,255,255,.4)";
+    g.setLineDash([6, 6]); g.lineWidth = 1.5; g.strokeStyle = ok ? `rgba(${T.accentRGB},.85)` : "rgba(255,255,255,.3)";
     g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(q.x * W, q.y * H); g.stroke(); g.setLineDash([]);
-    if (ok) { g.font = "700 13px ui-monospace, Menlo, monospace"; g.fillStyle = "#c8ff2e"; g.fillText(`${noteName(S.snap ? midiToHz(Math.round(hzToMidi(f))) : f)} · release to place`, (p.x + q.x) / 2 * W + 10, (p.y + q.y) / 2 * H - 12); }
+    if (ok) { g.font = "500 12px ui-monospace, Menlo, monospace"; g.fillStyle = T.accent; g.fillText(`${noteName(S.snap ? midiToHz(Math.round(hzToMidi(f))) : f)} · release to place`, (p.x + q.x) / 2 * W + 10, (p.y + q.y) / 2 * H - 12); }
   }
 
   const aims = all.filter(h => !h.pinched).map(aimOf);
@@ -696,9 +654,9 @@ function draw(now) {
   if (menuOpen) drawMenu(g, menuTiles(), aims, W, H, {
     title: "Choose a chord set — pinch and hold one", current: currentPreset,
     drawTile(g, t, { x, y, w, h, hot, cur }) {
-      g.fillStyle = hot || cur ? "#c8ff2e" : "#f4f4ee"; g.font = `800 ${Math.round(clamp(W * .017, 12, 26))}px system-ui`;
+      g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .017, 12, 26))}px system-ui`;
       g.fillText(t.name, x + w / 2, y + h / 2 - H * .025);
-      g.fillStyle = "rgba(244,244,238,.6)"; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px ui-monospace, Menlo, monospace`;
+      g.fillStyle = `rgba(${T.inkRGB},.6)`; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px ui-monospace, Menlo, monospace`;
       g.fillText(CHORD_PRESETS[t.name].map(c => c[0]).join(" "), x + w / 2, y + h / 2 + H * .03);
     },
   });
@@ -715,7 +673,7 @@ function frame(now) {
   draw(now);
   if (now - lastList > 200) {
     lastList = now;
-    const sw = f => `<span class="sw" style="background:hsl(${hueOf(f)},95%,62%)"></span>`;
+    const sw = f => `<span class="sw" style="background:hsl(${hueOf(f)},22%,62%)"></span>`;
     const rowsHtml = [
       ...groups().map(g => `<div><span>${sw(freqOf(g.strings[0]))}<b>${g.chord}</b></span><span>${g.strings.map(s => noteName(freqOf(s))).join(" ")}</span></div>`),
       ...strings.filter(s => !s.gid).map(s => { const f = freqOf(s); return `<div><span>${sw(f)}${noteName(f)}</span><span>${f.toFixed(1)} Hz</span></div>`; }),

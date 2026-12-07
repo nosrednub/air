@@ -4,57 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play the Drums — Hand Tracking</title>
-<style>
-  :root {
-    --bg: #0b0b0d; --surface: #151518; --surface2: #1d1d22; --line: #2c2c33;
-    --ink: #f4f4ee; --muted: #9a9aa3; --lime: #c8ff2e; --pink: #ff4fd8; --cyan: #4fe8ff; --amber: #ffb02e;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  nav { display: flex; align-items: center; gap: 12px; font-size: 13px; margin-bottom: 6px; letter-spacing: .12em; }
-  nav a { color: var(--muted); text-decoration: none; }
-  nav a:hover { color: var(--ink); }
-  nav a.on { color: var(--lime); }
-  nav .sep { color: #5c5c66; letter-spacing: 0; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
-  h1 { font-size: clamp(28px, 5vw, 48px); line-height: 1; margin: 6px 0 8px; }
-  .sub { color: var(--muted); margin: 0; max-width: 660px; }
-  button { font: inherit; color: inherit; }
-  .btn { min-height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
-  .btn.primary { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 700; }
-  .btn:disabled { opacity: .55; cursor: default; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
-  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
-  .stageWrap { position: relative; }
-  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; touch-action: none; cursor: crosshair; user-select: none; }
-  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .stage video { transform: scaleX(-1); object-fit: fill; opacity: .45; }
-  .stageWrap:fullscreen { background: #000; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
-  .stageWrap:fullscreen .stage { width: min(100vw, calc(100vh * var(--ar, 1.7778))); border-radius: 0; }
-  #status { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--surface2); font-size: 14px; }
-  #status.err { background: #2a0f12; color: #ffb3b8; border: 1px solid #5a1d24; }
-  #status.ok { background: #1c2a05; color: var(--lime); }
-  h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 4px 0 10px; }
-  .gest { margin: 0 0 14px; padding: 0; list-style: none; font-size: 13.5px; }
-  .gest li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .gest b { color: var(--lime); }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
-  input[type=range] { width: 100%; accent-color: var(--lime); }
-  #list { font-size: 13px; margin-top: 8px; }
-  #list div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
-  #list .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-  .help { color: var(--muted); font-size: 13px; }
-  .help b { color: var(--ink); }
-  .btn.preset { min-height: 34px; padding: 0 12px; font-size: 13px; }
-  .btn.preset.on { border-color: var(--lime); color: var(--lime); }
-  details { margin-top: 14px; }
-  summary { cursor: pointer; color: var(--amber); font-weight: 600; }
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
@@ -127,6 +77,7 @@
   });
 </script>
 <script type="module">
+import { T } from "./js/theme.js";
 import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
 import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
 
@@ -159,35 +110,35 @@ const dU = (p, q) => hands.dU(p, q);
 // x, y: centre in view fractions; r: radius in view widths. Pads are drawn as ellipses (seen at an angle).
 const KITS = {
   "Rock kit": [
-    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#ffd54a" },
-    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#ffe98a" },
-    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#f4f4ee" },
-    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#4fe8ff", base: 210 },
-    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#4fa8ff", base: 165 },
-    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#ffb02e" },
-    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#a86bff", base: 110 },
-    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#ff4fd8" },
+    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#c2a76e" },
+    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#cdbb8c" },
+    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#d6d0c4" },
+    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#9db3c2", base: 210 },
+    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#8aa2b5", base: 165 },
+    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#b39465" },
+    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#8f86a6", base: 110 },
+    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#b48e94" },
   ],
   "808 machine": [
-    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#ff4fd8", boom: 1 },
-    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#f4f4ee" },
-    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#ff8a4f" },
-    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#ffe98a" },
-    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#ffd54a" },
-    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#c8ff2e" },
-    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#a86bff", base: 120 },
-    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#4fe8ff", base: 220 },
-    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#9a9aa3" },
+    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#b48e94", boom: 1 },
+    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#d6d0c4" },
+    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#c49c88" },
+    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#cdbb8c" },
+    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#c2a76e" },
+    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#a9b38f" },
+    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#8f86a6", base: 120 },
+    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#9db3c2", base: 220 },
+    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#8f8b95" },
   ],
   "Hand percussion": [
-    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#c8ff2e" },
-    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#ffb02e" },
-    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#ffd54a" },
-    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#f4f4ee" },
-    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#ff8a4f", base: 190 },
-    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#ff4fd8", base: 280 },
-    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#4fe8ff", base: 380 },
-    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#4fa8ff", base: 500 },
+    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#a9b38f" },
+    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#b9956a" },
+    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#c9b07a" },
+    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#cfc8b8" },
+    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#bb8f78", base: 190 },
+    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#b58a8a", base: 280 },
+    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#8fa9bf", base: 380 },
+    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#9db3c2", base: 500 },
   ],
 };
 const KIT_NAMES = Object.keys(KITS);
@@ -199,7 +150,9 @@ const snapshot = () => JSON.stringify({ kit: currentKit, pads: pads.map(({ hits,
 function save() { localStorage.setItem("airDrums", snapshot()); }
 function applySnapshot(json) {
   const o = JSON.parse(json || "null"); if (!o) return false;
-  currentKit = o.kit; pads = o.pads.map(p => ({ ...p, hits: [], st: {} }));
+  currentKit = o.kit;
+  // colours always come from the kit definitions, so saved kits follow palette changes
+  pads = o.pads.map(p => ({ ...p, color: KITS[o.kit]?.find(d => d.name === p.name)?.color ?? p.color, hits: [], st: {} }));
   nextId = Math.max(1, ...pads.map(p => p.id + 1));
   return true;
 }
@@ -334,7 +287,7 @@ const SOUNDS = {
 let hitCount = 0;
 function hit(pad, vel, at, now = performance.now()) {
   hitCount++;
-  pad.hits.push({ t0: now, v: vel, x: at?.x ?? pad.x, y: at?.y ?? pad.y });
+  pad.hits.push({ t0: performance.now(), v: vel, x: at?.x ?? pad.x, y: at?.y ?? pad.y });   // animation always runs on the real clock
   if (pad.hits.length > 5) pad.hits.shift();
   if (!A || A.ctx.state !== "running") return;
   try { SOUNDS[pad.type](A.ctx.currentTime + .002, vel, pitchOf(pad), pad); } catch (e) { console.error(e); }
@@ -537,11 +490,11 @@ function drawPad(g, pad, W, H, now) {
   g.save();
   if (!cym) { g.fillStyle = hexA(pad.color, .12); g.beginPath(); g.ellipse(cx, cy + RY * .5, R, RY, 0, 0, Math.PI); g.fill(); }   // shell side
   const grad = g.createRadialGradient(cx - R * .2, cy - RY * .3, R * .05, cx, cy, R);
-  grad.addColorStop(0, hexA(pad.color, .28 + flash * .6)); grad.addColorStop(1, hexA(pad.color, .08 + flash * .35));
-  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.fillStyle = doomed ? "rgba(255,70,90,.35)" : grad; g.fill();
-  g.lineWidth = grabbed ? 4 : hovered ? 3 : 2;
-  g.strokeStyle = doomed ? "#ff4659" : grabbed ? "#c8ff2e" : hexA(pad.color, hovered ? 1 : .75);
-  g.shadowColor = pad.color; g.shadowBlur = 8 + flash * 30; g.stroke(); g.shadowBlur = 0;
+  grad.addColorStop(0, hexA(pad.color, .2 + flash * .35)); grad.addColorStop(1, hexA(pad.color, .05 + flash * .18));
+  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.fillStyle = doomed ? `rgba(${T.dangerRGB},.35)` : grad; g.fill();
+  g.lineWidth = grabbed ? 3 : hovered ? 2.2 : 1.5;
+  g.strokeStyle = doomed ? T.danger : grabbed ? T.accent : hexA(pad.color, hovered ? 1 : .75);
+  g.shadowColor = pad.color; g.shadowBlur = 3 + flash * 14; g.stroke(); g.shadowBlur = 0;
   if (cym) { g.beginPath(); g.ellipse(cx, cy, R * .18, RY * .18, 0, 0, Math.PI * 2); g.fillStyle = hexA(pad.color, .5); g.fill(); }   // bell
   // ripples from the strike point, clipped to the head
   g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.clip();
@@ -550,7 +503,7 @@ function drawPad(g, pad, W, H, now) {
     const a = (1 - t / .6) * hh.v;
     for (const k of [1, .6]) {
       g.beginPath(); g.ellipse(hh.x * W, hh.y * H, R * (.1 + t * 2.4 * k), RY * (.1 + t * 2.4 * k), 0, 0, Math.PI * 2);
-      g.strokeStyle = hexA(pad.color, a * .8 * k); g.lineWidth = 3; g.stroke();
+      g.strokeStyle = hexA(pad.color, a * .5 * k); g.lineWidth = 2; g.stroke();
     }
   }
   g.restore();
@@ -558,14 +511,14 @@ function drawPad(g, pad, W, H, now) {
 
   // label + key
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = `700 ${Math.round(clamp(W * .013, 11, 18))}px system-ui`; g.fillStyle = flash > .2 ? "#fff" : "rgba(244,244,238,.85)";
+  g.font = `600 ${Math.round(clamp(W * .013, 11, 18))}px system-ui`; g.fillStyle = flash > .2 ? T.ink : `rgba(${T.inkRGB},.85)`;
   g.fillText(pad.name, cx, cy - (cym ? 0 : RY * .1));
-  if (pad.key) { g.font = `600 ${Math.round(clamp(W * .01, 9, 13))}px ui-monospace, Menlo, monospace`; g.fillStyle = "rgba(244,244,238,.45)"; g.fillText(pad.key.toUpperCase(), cx, cym ? cy + RY + 10 : cy + RY * .45); }   // cymbals are flat: key goes under them
+  if (pad.key) { g.font = `600 ${Math.round(clamp(W * .01, 9, 13))}px ui-monospace, Menlo, monospace`; g.fillStyle = `rgba(${T.inkRGB},.45)`; g.fillText(pad.key.toUpperCase(), cx, cym ? cy + RY + 10 : cy + RY * .45); }   // cymbals are flat: key goes under them
   // resize handle
   const hp = handleOf(pad), near = hands.list().some(h => h.pinch && !h.pinched && dU(h.pinch, hp) < HANDLE_R) || (hands.all.mouse?.tip && dU(hands.all.mouse.tip, hp) < HANDLE_R);
   const resizing = hands.list().some(h => h.pinched && h.grab?.pad === pad && h.grab.type === "resize") || (mouse?.h.grab?.pad === pad && mouse.h.grab.type === "resize");
   g.beginPath(); g.arc(hp.x * W, hp.y * H, resizing ? 8 : near ? 7 : 4.5, 0, Math.PI * 2);
-  g.fillStyle = resizing || near ? "#c8ff2e" : hexA(pad.color, .7); g.fill();
+  g.fillStyle = resizing || near ? T.accent : hexA(pad.color, .7); g.fill();
   g.textAlign = "left"; g.textBaseline = "alphabetic";
 }
 
@@ -577,7 +530,7 @@ function draw(now) {
   const all = hands.list();
 
   const moving = all.some(h => h.pinched && h.grab?.type === "move") || mouse?.h.grab?.type === "move";
-  g.fillStyle = moving ? "rgba(255,70,90,.18)" : "rgba(255,255,255,.04)";
+  g.fillStyle = moving ? `rgba(${T.dangerRGB},.18)` : "rgba(255,255,255,.04)";
   g.fillRect(TRASH.x * W, TRASH.y * H, W - TRASH.x * W, H - TRASH.y * H);
   g.font = `${Math.round(Math.min(W, H) * .045)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   g.globalAlpha = moving ? 1 : .35; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
@@ -589,9 +542,9 @@ function draw(now) {
   if (menuOpen) drawMenu(g, menuTiles(), aims, W, H, {
     title: "Choose a kit — pinch and hold one", titleY: .2, current: currentKit,
     drawTile(g, t, { x, y, w, hot, cur }) {
-      g.fillStyle = hot || cur ? "#c8ff2e" : "#f4f4ee"; g.font = `800 ${Math.round(clamp(W * .02, 13, 30))}px system-ui`;
+      g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .02, 13, 30))}px system-ui`;
       g.fillText(t.name, x + w / 2, .4 * H);
-      g.fillStyle = "rgba(244,244,238,.6)"; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px system-ui`;
+      g.fillStyle = `rgba(${T.inkRGB},.6)`; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px system-ui`;
       KITS[t.name].forEach((p, i) => g.fillText(p.name, x + w / 2, (.48 + i * .035) * H));
     },
   });
