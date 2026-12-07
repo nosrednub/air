@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play the Drums — Hand Tracking</title>
+<style>
+  :root {
+    --bg: #0b0b0d; --surface: #151518; --surface2: #1d1d22; --line: #2c2c33;
+    --ink: #f4f4ee; --muted: #9a9aa3; --lime: #c8ff2e; --pink: #ff4fd8; --cyan: #4fe8ff; --amber: #ffb02e;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  nav { display: flex; align-items: center; gap: 12px; font-size: 13px; margin-bottom: 6px; letter-spacing: .12em; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--ink); }
+  nav a.on { color: var(--lime); }
+  nav .sep { color: #5c5c66; letter-spacing: 0; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: clamp(28px, 5vw, 48px); line-height: 1; margin: 6px 0 8px; }
+  .sub { color: var(--muted); margin: 0; max-width: 660px; }
+  button { font: inherit; color: inherit; }
+  .btn { min-height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 700; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .stageWrap { position: relative; }
+  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; touch-action: none; cursor: crosshair; user-select: none; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage video { transform: scaleX(-1); object-fit: fill; opacity: .45; }
+  .stageWrap:fullscreen { background: #000; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
+  .stageWrap:fullscreen .stage { width: min(100vw, calc(100vh * var(--ar, 1.7778))); border-radius: 0; }
+  #status { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--surface2); font-size: 14px; }
+  #status.err { background: #2a0f12; color: #ffb3b8; border: 1px solid #5a1d24; }
+  #status.ok { background: #1c2a05; color: var(--lime); }
+  h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 4px 0 10px; }
+  .gest { margin: 0 0 14px; padding: 0; list-style: none; font-size: 13.5px; }
+  .gest li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .gest b { color: var(--lime); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  input[type=range] { width: 100%; accent-color: var(--lime); }
+  #list { font-size: 13px; margin-top: 8px; }
+  #list div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  #list .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+  .help { color: var(--muted); font-size: 13px; }
+  .help b { color: var(--ink); }
+  .btn.preset { min-height: 34px; padding: 0 12px; font-size: 13px; }
+  .btn.preset.on { border-color: var(--lime); color: var(--lime); }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--amber); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html" class="on">PLAY THE DRUMS</a></nav>
+  <header>
+    <div>
+      <h1>Play the drums.</h1>
+      <p class="sub">Bring a fingertip down onto a pad to hit it — harder hits are louder. Cymbals ring from any direction.
+        Pinch and hold a pad to move it; pinch its edge handle to resize it (bigger = lower).</p>
+    </div>
+    <div class="row">
+      <button id="startBtn" class="btn primary">Start camera + audio</button>
+      <button id="stopBtn" class="btn" hidden>Stop camera</button>
+      <button id="fsBtn" class="btn" title="Full screen (F)">⛶ Full screen</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="stageWrap" id="stageWrap">
+        <div class="stage" id="stage">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+      </div>
+      <div id="status">Ready. Click a pad or press Q W E R T Y U I O to play without the camera.</div>
+      <details>
+        <summary>Camera won't turn on?</summary>
+        <div class="help">
+          <p><b>1. Open it from localhost, not a file.</b> Use the <span class="mono">http://localhost</span> address this page was served from.</p>
+          <p><b>2. Allow the site.</b> Click the camera / lock icon in the address bar, set Camera to Allow, then reload.</p>
+          <p><b>3. Allow the browser in macOS.</b> System Settings → Privacy &amp; Security → Camera → turn on your browser, then quit and reopen it.</p>
+          <p><b>4. Close other apps</b> using the camera (Teams, Zoom, Photo Booth).</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Gestures</h2>
+      <ul class="gest">
+        <li><b>Hit</b> — bring an index or middle fingertip down into a pad</li>
+        <li><b>Cymbals</b> — hit or swipe from any direction</li>
+        <li><b>Move a pad</b> — pinch and <i>hold still</i> on it (a ring fills), then drag</li>
+        <li><b>Resize / retune</b> — pinch-hold the small handle on a pad's right edge</li>
+        <li><b>Remove</b> — drag a pad into the 🗑 corner (Undo brings it back)</li>
+        <li><b>Buttons in the view</b> — pinch-hold them: ◀ ▶ kits, Undo, Reset kit, Full screen</li>
+        <li class="help">Keys: Q W E R T Y U I O play pads · F full screen · ⌘Z / Ctrl+Z undo. Mouse: click a pad to hit, drag to move, drag the edge handle to resize.</li>
+      </ul>
+      <div class="row">
+        <button id="undoBtn" class="btn">Undo</button>
+        <button id="resetBtn" class="btn">Reset kit</button>
+      </div>
+      <label for="vol">Volume: <span id="volV" class="mono"></span></label>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.85">
+      <label for="verb">Room: <span id="verbV" class="mono"></span></label>
+      <input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.15">
+      <h2 style="margin-top:18px">Kits</h2>
+      <div class="row" id="kits"></div>
+      <h2 style="margin-top:18px">Pads</h2>
+      <div id="list" class="mono"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // The pages load shared code from ./js, which browsers block for pages opened as files.
+  if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => {
+    const el = document.getElementById("status");
+    if (el) { el.className = "err"; el.textContent = "This page is open as a file, so it can't load its scripts or the camera. Open it from the local server instead: http://localhost:8765/" + location.pathname.split("/").pop(); }
+  });
+</script>
+<script type="module">
+import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
+import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
+
+// ---------- tuning ----------
+// A hit is a downward stroke that lands: the fingertip moves down fast, then suddenly slows (the impact)
+// over a pad. Entering a pad from above fires immediately (no waiting for the slowdown). The hand doesn't
+// have to leave the pad between hits — a small lift re-arms it, so flicks and rolls work.
+const HIT_TIPS = [8, 12];   // index and middle fingertips are the sticks (whichever is moving down fastest)
+const STROKE_START = 0.3;   // downward speed (view widths / s) that counts as a stroke
+const IMPACT_FRAC = 0.45;   // the stroke lands when downward speed falls below this × its peak
+const MIN_DOWN = 0.15;      // entering a pad from above at least this fast is an immediate hit
+const MIN_SWIPE = 0.35;     // cymbals also ring when swiped into from any direction this fast
+const REARM_UP = 0.012;     // after a hit, the stick must lift this much (view widths) to hit again…
+const PAD_MARGIN = 1.15;    // a landing counts within this × the pad's size (fingertips land a bit short)
+const HANDLE_R = 0.03;      // grab radius of the resize handle
+const TRASH = { x: .92, y: .88 };
+const KEYS = "qwertyuio";
+
+const $ = id => document.getElementById(id);
+const st = makeStatus($("status")), status = st.set;
+const video = $("video"), canvas = $("overlay"), stage = $("stage"), stageWrap = $("stageWrap");
+const hands = new Hands(stage, {
+  tips: HIT_TIPS, holdPathWhileClosing: false, isPaused: () => menuOpen,
+  onPinchStart, onPinchMove, onPinchEnd, onRelease, onMotion,
+});
+const ar = () => hands.ar();
+const dU = (p, q) => hands.dU(p, q);
+
+// ---------- kits ----------
+// x, y: centre in view fractions; r: radius in view widths. Pads are drawn as ellipses (seen at an angle).
+const KITS = {
+  "Rock kit": [
+    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#ffd54a" },
+    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#ffe98a" },
+    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#f4f4ee" },
+    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#4fe8ff", base: 210 },
+    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#4fa8ff", base: 165 },
+    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#ffb02e" },
+    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#a86bff", base: 110 },
+    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#ff4fd8" },
+  ],
+  "808 machine": [
+    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#ff4fd8", boom: 1 },
+    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#f4f4ee" },
+    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#ff8a4f" },
+    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#ffe98a" },
+    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#ffd54a" },
+    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#c8ff2e" },
+    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#a86bff", base: 120 },
+    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#4fe8ff", base: 220 },
+    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#9a9aa3" },
+  ],
+  "Hand percussion": [
+    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#c8ff2e" },
+    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#ffb02e" },
+    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#ffd54a" },
+    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#f4f4ee" },
+    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#ff8a4f", base: 190 },
+    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#ff4fd8", base: 280 },
+    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#4fe8ff", base: 380 },
+    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#4fa8ff", base: 500 },
+  ],
+};
+const KIT_NAMES = Object.keys(KITS);
+const CYMBALS = new Set(["crash", "ride", "hatC", "hatO", "tamb"]);
+const ratioOf = pad => CYMBALS.has(pad.type) ? .38 : .6;     // ellipse height / width (cymbals look flatter)
+
+let pads = [], currentKit = null, nextId = 1;
+const snapshot = () => JSON.stringify({ kit: currentKit, pads: pads.map(({ hits, st, ...p }) => p) });
+function save() { localStorage.setItem("airDrums", snapshot()); }
+function applySnapshot(json) {
+  const o = JSON.parse(json || "null"); if (!o) return false;
+  currentKit = o.kit; pads = o.pads.map(p => ({ ...p, hits: [], st: {} }));
+  nextId = Math.max(1, ...pads.map(p => p.id + 1));
+  return true;
+}
+const history = makeHistory({ snapshot, apply: applySnapshot, save, status });
+const undo = history.undo;
+function loadKit(name, withHistory = true) {
+  if (!KITS[name]) return;
+  if (withHistory && pads.length) history.checkpoint();
+  currentKit = name;
+  pads = KITS[name].map((p, i) => ({ ...p, id: nextId++, r0: p.r, key: KEYS[i] || "", hits: [], st: {} }));
+  save(); status(`${name}. Bring a fingertip down onto a pad to hit it.`, "ok");
+}
+function stepKit(d) { const i = KIT_NAMES.indexOf(currentKit); loadKit(KIT_NAMES[((i < 0 ? 0 : i) + d + KIT_NAMES.length) % KIT_NAMES.length]); }
+const pitchOf = pad => Math.pow(pad.r0 / pad.r, .9);           // bigger drum → lower pitch
+
+// inside the pad's ellipse (scaled)?
+function inPad(p, pad, scale = 1) {
+  const dx = (p.x - pad.x) / (pad.r * scale), dy = (p.y - pad.y) * ar() / (pad.r * scale * ratioOf(pad));
+  return dx * dx + dy * dy <= 1;
+}
+const handleOf = pad => ({ x: pad.x + pad.r, y: pad.y });
+const padUnder = (p, scale = 1) => p && [...pads].reverse().find(pad => inPad(p, pad, scale));
+
+// ---------- audio: synthesized kit ----------
+let A = null;
+function buildAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { status("Web Audio is not supported in this browser.", "err"); return null; }
+  const ctx = new AC({ latencyHint: "interactive" });
+  const bus = ctx.createGain();
+  const verb = ctx.createConvolver();
+  const len = Math.floor(ctx.sampleRate * 1.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4); }
+  verb.buffer = ir;
+  const wet = ctx.createGain(); wet.gain.value = +$("verb").value;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = .002;
+  const master = ctx.createGain(); master.gain.value = +$("vol").value;
+  bus.connect(comp); bus.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(master); master.connect(ctx.destination);
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  return { ctx, bus, wet, master, noise };
+}
+async function ensureAudio() {
+  if (!A) A = buildAudio();
+  if (A && A.ctx.state === "suspended") await A.ctx.resume();
+  return A;
+}
+function readControls() {
+  $("volV").textContent = (+$("vol").value).toFixed(2); $("verbV").textContent = (+$("verb").value).toFixed(2);
+  if (A) { const t = A.ctx.currentTime; A.master.gain.setTargetAtTime(+$("vol").value, t, .03); A.wet.gain.setTargetAtTime(+$("verb").value, t, .03); }
+}
+["vol", "verb"].forEach(id => $(id).addEventListener("input", readControls));
+
+// small building blocks
+const G = (t, peak, attack, decay, dest) => {
+  const g = A.ctx.createGain(); g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), t + attack);
+  g.gain.exponentialRampToValueAtTime(.0001, t + attack + decay);
+  g.connect(dest || A.bus); return g;
+};
+const OSC = (type, f, t, dur) => { const o = A.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur + .05); return o; };
+const NOISE = (t, dur) => { const s = A.ctx.createBufferSource(); s.buffer = A.noise; s.start(t, Math.random(), dur + .05); return s; };
+const FILT = (type, f, q = .7) => { const b = A.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+function metal(t, v, p, decay, hp, bp, level = .3) {
+  // six detuned square waves — the classic analog cymbal/hat recipe
+  const g = G(t, level * v, .001, decay), h = FILT("highpass", hp), b = FILT("bandpass", bp, .6);
+  b.connect(h); h.connect(g);
+  for (const k of [2, 3, 4.16, 5.43, 6.79, 8.21]) OSC("square", 40 * k * p, t, decay + .05).connect(b);
+}
+const SOUNDS = {
+  kick(t, v, p, pad) {
+    const boom = pad.boom ? 1 : 0, o = OSC("sine", 150 * p, t, .9);
+    o.frequency.exponentialRampToValueAtTime(42 * p, t + .12 + boom * .05);
+    o.connect(G(t, 1.1 * v, .002, .45 + boom * .5));
+    const n = NOISE(t, .02), h = FILT("highpass", 3000); n.connect(h); h.connect(G(t, .3 * v, .001, .02));
+  },
+  snare(t, v, p) {
+    const n = NOISE(t, .25), h = FILT("highpass", 1400); n.connect(h); h.connect(G(t, .75 * v, .001, .18));
+    const o = OSC("triangle", 190 * p, t, .15); o.frequency.exponentialRampToValueAtTime(150 * p, t + .06); o.connect(G(t, .55 * v, .001, .11));
+  },
+  tom(t, v, p, pad) {
+    const f = (pad.base || 160) * p, o = OSC("sine", f * 1.5, t, .6);
+    o.frequency.exponentialRampToValueAtTime(f, t + .08); o.connect(G(t, .95 * v, .002, .42));
+    const n = NOISE(t, .04), l = FILT("lowpass", 2500); n.connect(l); l.connect(G(t, .15 * v, .001, .03));
+  },
+  hatC(t, v, p) { metal(t, v, p, .05, 7000, 10000, .35); },
+  hatO(t, v, p) { metal(t, v, p, .45, 7000, 10000, .3); },
+  crash(t, v, p) {
+    metal(t, v, p * .9, 1.6, 4500, 8000, .25);
+    const n = NOISE(t, 1.6), h = FILT("highpass", 5500); n.connect(h); h.connect(G(t, .3 * v, .002, 1.4));
+  },
+  ride(t, v, p) {
+    metal(t, v, p * .8, 1.1, 2500, 5000, .14);
+    for (const f of [620, 935]) OSC("sine", f * p, t, 1.2).connect(G(t, .12 * v, .001, 1.0));
+  },
+  clap(t, v, p) {
+    const n = NOISE(t, .3), b = FILT("bandpass", 1100 * p, .9); n.connect(b);
+    const g = A.ctx.createGain(); g.connect(A.bus); b.connect(g);
+    g.gain.setValueAtTime(.0001, t);
+    for (const d of [0, .011, .023]) { g.gain.setValueAtTime(.8 * v, t + d); g.gain.exponentialRampToValueAtTime(.1 * v, t + d + .009); }
+    g.gain.setValueAtTime(.6 * v, t + .033); g.gain.exponentialRampToValueAtTime(.0001, t + .25);
+  },
+  cowbell(t, v, p) {
+    const b = FILT("bandpass", 800 * p, 1.5), g = G(t, .55 * v, .001, .3); b.connect(g);
+    for (const f of [540, 800]) OSC("square", f * p, t, .35).connect(b);
+  },
+  rim(t, v, p) {
+    OSC("triangle", 1700 * p, t, .05).connect(G(t, .5 * v, .001, .03));
+    const n = NOISE(t, .02), h = FILT("highpass", 4000); n.connect(h); h.connect(G(t, .35 * v, .001, .015));
+  },
+  conga(t, v, p, pad) {
+    const f = (pad.base || 220) * p, o = OSC("sine", f * 1.25, t, .45);
+    o.frequency.exponentialRampToValueAtTime(f, t + .04); o.connect(G(t, .9 * v, .002, .32));
+    const n = NOISE(t, .02), b = FILT("bandpass", 2000, 1); n.connect(b); b.connect(G(t, .2 * v, .001, .015));
+  },
+  bongo(t, v, p, pad) {
+    const f = (pad.base || 420) * p, o = OSC("sine", f * 1.2, t, .25);
+    o.frequency.exponentialRampToValueAtTime(f, t + .03); o.connect(G(t, .8 * v, .002, .16));
+  },
+  wood(t, v, p) {
+    const g = G(t, .6 * v, .001, .06), b = FILT("bandpass", 1000 * p, 4); b.connect(g);
+    OSC("sine", 880 * p, t, .1).connect(b); OSC("square", 1320 * p, t, .05).connect(b);
+  },
+  tamb(t, v, p) {
+    metal(t, v, p * 1.4, .25, 8000, 11000, .25);
+    const n = NOISE(t, .3), h = FILT("highpass", 9000); n.connect(h); h.connect(G(t, .3 * v, .004, .2));
+  },
+  shaker(t, v, p) {
+    const n = NOISE(t, .2), b = FILT("bandpass", 6000 * p, 1); n.connect(b); b.connect(G(t, .5 * v, .02, .1));
+  },
+};
+let hitCount = 0;
+function hit(pad, vel, at, now = performance.now()) {
+  hitCount++;
+  pad.hits.push({ t0: now, v: vel, x: at?.x ?? pad.x, y: at?.y ?? pad.y });
+  if (pad.hits.length > 5) pad.hits.shift();
+  if (!A || A.ctx.state !== "running") return;
+  try { SOUNDS[pad.type](A.ctx.currentTime + .002, vel, pitchOf(pad), pad); } catch (e) { console.error(e); }
+}
+const velOf = speed => clamp(.25 + speed * .3, .2, 1);
+
+// ---------- in-view buttons ----------
+let menuOpen = false;
+const uiItems = () => layoutBar([
+  { id: "prev", label: "◀", w: .045 },
+  { id: "kits", label: (currentKit || "Kits") + "  ▾", w: .2, on: menuOpen },
+  { id: "next", label: "▶", w: .045 },
+  { gap: .02 },
+  { id: "undo", label: "Undo", w: .075 },
+  { id: "reset", label: "Reset kit", w: .1 },
+  ...(stream ? [] : [{ id: "camera", label: "Start camera", w: .13 }]),
+], [fullscreenButton()]);
+const menuTiles = () => gridTiles(KIT_NAMES, KIT_NAMES.length, { x0: .06, x1: .94, y0: .3, y1: .8 }, .02);
+function uiPress(id) {
+  if (id === "prev") stepKit(-1);
+  else if (id === "next") stepKit(1);
+  else if (id === "kits") menuOpen = !menuOpen;
+  else if (id === "undo") undo();
+  else if (id === "reset") loadKit(currentKit || KIT_NAMES[0]);
+  else if (id === "camera") startCamera();
+  else if (id === "fs") toggleFullscreen(stageWrap, m => status(m, "err"));
+}
+
+// ---------- grabbing pads ----------
+const inTrash = p => p.x > TRASH.x && p.y > TRASH.y;
+function onPinchStart(h) {
+  const p = h.pinch;
+  if (menuOpen) {
+    const t = menuTiles().find(t => hitRect(p, t, .005));
+    menuOpen = false; if (t) loadKit(t.name);
+    h.grab = { type: "ui" }; return;
+  }
+  const btn = uiItems().find(b => hitRect(p, b, .008));
+  if (btn) { uiPress(btn.id); h.grab = { type: "ui" }; return; }
+  let best = null;
+  for (const pad of pads) { const d = dU(p, handleOf(pad)); if (d < HANDLE_R && (!best || d < best.d)) best = { type: "resize", pad, d }; }
+  if (!best) for (const pad of [...pads].reverse()) if (inPad(p, pad, .9)) { best = { type: "move", pad, off: { x: pad.x - p.x, y: pad.y - p.y } }; break; }
+  h.grab = best || { type: "free" };
+  if (best) h.grab.before = snapshot();
+}
+function onPinchMove(h) {
+  const g = h.grab, p = h.pinch; if (!g) return;
+  if (g.type === "move") { g.pad.x = clamp(p.x + g.off.x, 0, 1); g.pad.y = clamp(p.y + g.off.y, BAR, 1); }
+  else if (g.type === "resize") g.pad.r = clamp(Math.hypot(p.x - g.pad.x, (p.y - g.pad.y) * ar()), .035, .18);
+}
+function commitGrab(h) { if (h.grab?.before) { if (snapshot() !== h.grab.before) history.push(h.grab.before); save(); } }
+function onPinchEnd(h) {
+  if (h.grab?.type === "move" && inTrash(h.pinch)) { pads = pads.filter(x => x !== h.grab.pad); status(`${h.grab.pad.name} removed. Undo brings it back.`); }
+  commitGrab(h); h.grab = null;
+}
+function onRelease(h) {
+  pads.forEach(p => delete p.st[h.id]);
+  if (h.pinched) { h.pinched = false; commitGrab(h); h.grab = null; }
+}
+
+// ---------- hits ----------
+// first point of the segment p1 → p2 inside the pad, if p1 was outside it (sampled, so a fast stroke that
+// passes right through a pad between two camera frames still counts)
+function entry(p1, p2, pad) {
+  if (inPad(p1, pad)) return null;
+  for (let i = 1; i <= 10; i++) { const k = i / 10, q = { x: p1.x + (p2.x - p1.x) * k, y: p1.y + (p2.y - p1.y) * k }; if (inPad(q, pad)) return q; }
+  return null;
+}
+function fire(h, s, pad, speed, at, now) {
+  s.armed = false; s.peak = 0; s.hitY = at.y;
+  h.lastActionT = now;
+  hit(pad, velOf(speed), at, now);
+}
+function onMotion(h, now, closing) {
+  const cur = h.cur, prev = h.prev; if (!cur || !prev) return;
+  const dt = Math.max(1, now - h.prevT) / 1000, r = ar();
+  // the stick this frame: the fingertip moving down fastest
+  let k = 0, vy = -Infinity;
+  for (let i = 0; i < cur.length; i++) { const v = (cur[i].y - prev[i].y) * r / dt; if (v > vy) { vy = v; k = i; } }
+  const p = cur[k], q = prev[k];
+  const s = (h.stroke ||= { armed: true, peak: 0, hitY: 0 });
+  const weak = closing && vy < STROKE_START * 2;              // fingers closing into a grab, not a stroke
+
+  // re-arm after a hit once the stick has lifted a little (or is clearly moving up)
+  if (!s.armed && ((s.hitY - Math.min(...cur.map(c => c.y))) * r > REARM_UP || vy < -STROKE_START)) { s.armed = true; s.peak = 0; }
+
+  if (s.armed && !weak) {
+    // 1. entering a pad from above: hit now
+    if (vy > MIN_DOWN) for (const pad of [...pads].reverse()) {
+      const at = entry(q, p, pad);
+      if (at) return fire(h, s, pad, Math.max(vy, s.peak), at, now);
+    }
+    // 2. a stroke that lands over a pad it was already above / inside
+    if (vy > STROKE_START) s.peak = Math.max(s.peak, vy);
+    else if (s.peak > 0) {
+      if (vy < s.peak * IMPACT_FRAC) {
+        const pad = padUnder(p, PAD_MARGIN) || padUnder(q, PAD_MARGIN);
+        if (pad) return fire(h, s, pad, s.peak, p, now);
+        s.peak = 0;                                       // landed on nothing
+      }
+    }
+  }
+  // 3. cymbals also ring when swiped into sideways or from below
+  if (vy <= MIN_DOWN) for (const pad of pads) {
+    if (!CYMBALS.has(pad.type)) continue;
+    const cst = (pad.st[h.id] ||= { armed: true });
+    if (!cst.armed && prev.every(c => !inPad(c, pad, 1.12))) cst.armed = true;
+    if (!cst.armed) continue;
+    for (let i = 0; i < cur.length; i++) {
+      const at = entry(prev[i], cur[i], pad), sp = dU(prev[i], cur[i]) / dt;
+      if (at && sp > MIN_SWIPE) { cst.armed = false; h.lastActionT = now; hit(pad, velOf(sp), at, now); break; }
+    }
+  }
+}
+
+// ---------- camera ----------
+let stream = null, tracker = null;
+async function startCamera() {
+  if (stream) return;
+  $("startBtn").disabled = true;
+  try { await ensureAudio(); } catch (e) { console.warn(e); }
+  try {
+    status("Asking for camera permission…");
+    stream = await openCamera(video);
+    stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    stageWrap.style.setProperty("--ar", video.videoWidth / video.videoHeight);
+    $("stopBtn").hidden = false;
+    status("Loading hand-tracking model…");
+    const lm = await loadLandmarker();
+    tracker = runTracker(video, lm, (res, now) => hands.onResult(res, now));
+  } catch (e) {
+    console.error(e); status(e.message, "err"); $("startBtn").disabled = false; return;
+  }
+  status("Tracking. Bring a fingertip down onto a pad to hit it.", "ok");
+  $("startBtn").textContent = "Camera on";
+}
+function stopCamera() {
+  tracker?.stop(); tracker = null; closeCamera(stream, video); stream = null;
+  hands.tracked().forEach(h => hands.release(h.id));
+  $("stopBtn").hidden = true; $("startBtn").disabled = false; $("startBtn").textContent = "Start camera + audio";
+  status("Camera stopped. Mouse and keys still work.");
+}
+$("startBtn").addEventListener("click", startCamera);
+$("stopBtn").addEventListener("click", stopCamera);
+$("fsBtn").addEventListener("click", () => { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); });
+$("undoBtn").addEventListener("click", undo);
+$("resetBtn").addEventListener("click", () => loadKit(currentKit || KIT_NAMES[0]));
+for (const name of KIT_NAMES) {
+  const b = document.createElement("button"); b.className = "btn preset"; b.textContent = name; b.dataset.name = name;
+  b.addEventListener("click", () => loadKit(name)); $("kits").append(b);
+}
+document.addEventListener("keydown", async e => {
+  if (e.target.closest?.("input, select, textarea") || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); undo(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (k === "f") { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); return; }
+  const pad = pads.find(p => p.key === k);
+  if (pad) { await ensureAudio(); hit(pad, .85); }
+});
+
+// ---------- mouse ----------
+function ptr(e) { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; }
+let mouse = null;     // { h, start, moved }
+stage.addEventListener("pointerdown", async e => {
+  stage.setPointerCapture(e.pointerId); await ensureAudio();
+  const p = ptr(e), h = { id: "mouse", pinch: p };
+  onPinchStart(h);
+  if (h.grab.type === "move") hit(h.grab.pad, .8, p);          // a click on a pad hits it; dragging then moves it
+  mouse = { h, start: p, moved: false };
+});
+stage.addEventListener("pointermove", e => {
+  const p = ptr(e);
+  hands.all.mouse = { id: "mouse", tip: p };
+  if (!mouse) return;
+  mouse.h.pinch = p;
+  if (!mouse.moved && dU(p, mouse.start) > .012) mouse.moved = true;
+  if (mouse.moved) onPinchMove(mouse.h);
+});
+["pointerup", "pointercancel"].forEach(t => stage.addEventListener(t, () => { if (mouse) { onPinchEnd(mouse.h); mouse = null; } }));
+stage.addEventListener("pointerleave", () => { delete hands.all.mouse; });
+
+// ---------- drawing ----------
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function drawPad(g, pad, W, H, now) {
+  const cym = CYMBALS.has(pad.type), cx = pad.x * W, cy = pad.y * H, rx = pad.r * W;
+  let ry = rx * ratioOf(pad), scale = 1, flash = 0;
+  for (const hh of pad.hits) {
+    const t = (now - hh.t0) / 1000;
+    flash = Math.max(flash, hh.v * Math.exp(-t * 7));
+    if (cym) ry *= 1 + .45 * hh.v * Math.exp(-t * 2.2) * Math.sin(2 * Math.PI * 5 * t);   // cymbal wobble
+    else scale += .045 * hh.v * Math.exp(-t * 10) * Math.sin(2 * Math.PI * 15 * t);         // drumhead bounce
+  }
+  const hovered = hands.list().some(h => h.cur?.some(p => inPad(p, pad)) || (h.tip && inPad(h.tip, pad)));
+  const grabbed = hands.list().some(h => h.pinched && h.grab?.pad === pad) || mouse?.h.grab?.pad === pad;
+  const doomed = grabbed && hands.list().concat(mouse ? [mouse.h] : []).some(h => h.grab?.pad === pad && h.grab.type === "move" && inTrash(h.pinch));
+  const R = rx * scale, RY = Math.abs(ry) * scale;
+
+  // body
+  g.save();
+  if (!cym) { g.fillStyle = hexA(pad.color, .12); g.beginPath(); g.ellipse(cx, cy + RY * .5, R, RY, 0, 0, Math.PI); g.fill(); }   // shell side
+  const grad = g.createRadialGradient(cx - R * .2, cy - RY * .3, R * .05, cx, cy, R);
+  grad.addColorStop(0, hexA(pad.color, .28 + flash * .6)); grad.addColorStop(1, hexA(pad.color, .08 + flash * .35));
+  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.fillStyle = doomed ? "rgba(255,70,90,.35)" : grad; g.fill();
+  g.lineWidth = grabbed ? 4 : hovered ? 3 : 2;
+  g.strokeStyle = doomed ? "#ff4659" : grabbed ? "#c8ff2e" : hexA(pad.color, hovered ? 1 : .75);
+  g.shadowColor = pad.color; g.shadowBlur = 8 + flash * 30; g.stroke(); g.shadowBlur = 0;
+  if (cym) { g.beginPath(); g.ellipse(cx, cy, R * .18, RY * .18, 0, 0, Math.PI * 2); g.fillStyle = hexA(pad.color, .5); g.fill(); }   // bell
+  // ripples from the strike point, clipped to the head
+  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.clip();
+  for (const hh of pad.hits) {
+    const t = (now - hh.t0) / 1000; if (t > .6) continue;
+    const a = (1 - t / .6) * hh.v;
+    for (const k of [1, .6]) {
+      g.beginPath(); g.ellipse(hh.x * W, hh.y * H, R * (.1 + t * 2.4 * k), RY * (.1 + t * 2.4 * k), 0, 0, Math.PI * 2);
+      g.strokeStyle = hexA(pad.color, a * .8 * k); g.lineWidth = 3; g.stroke();
+    }
+  }
+  g.restore();
+  pad.hits = pad.hits.filter(hh => now - hh.t0 < 2500);
+
+  // label + key
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = `700 ${Math.round(clamp(W * .013, 11, 18))}px system-ui`; g.fillStyle = flash > .2 ? "#fff" : "rgba(244,244,238,.85)";
+  g.fillText(pad.name, cx, cy - (cym ? 0 : RY * .1));
+  if (pad.key) { g.font = `600 ${Math.round(clamp(W * .01, 9, 13))}px ui-monospace, Menlo, monospace`; g.fillStyle = "rgba(244,244,238,.45)"; g.fillText(pad.key.toUpperCase(), cx, cym ? cy + RY + 10 : cy + RY * .45); }   // cymbals are flat: key goes under them
+  // resize handle
+  const hp = handleOf(pad), near = hands.list().some(h => h.pinch && !h.pinched && dU(h.pinch, hp) < HANDLE_R) || (hands.all.mouse?.tip && dU(hands.all.mouse.tip, hp) < HANDLE_R);
+  const resizing = hands.list().some(h => h.pinched && h.grab?.pad === pad && h.grab.type === "resize") || (mouse?.h.grab?.pad === pad && mouse.h.grab.type === "resize");
+  g.beginPath(); g.arc(hp.x * W, hp.y * H, resizing ? 8 : near ? 7 : 4.5, 0, Math.PI * 2);
+  g.fillStyle = resizing || near ? "#c8ff2e" : hexA(pad.color, .7); g.fill();
+  g.textAlign = "left"; g.textBaseline = "alphabetic";
+}
+
+function draw(now) {
+  const dpr = window.devicePixelRatio || 1, W = stage.clientWidth, H = stage.clientHeight;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const all = hands.list();
+
+  const moving = all.some(h => h.pinched && h.grab?.type === "move") || mouse?.h.grab?.type === "move";
+  g.fillStyle = moving ? "rgba(255,70,90,.18)" : "rgba(255,255,255,.04)";
+  g.fillRect(TRASH.x * W, TRASH.y * H, W - TRASH.x * W, H - TRASH.y * H);
+  g.font = `${Math.round(Math.min(W, H) * .045)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = moving ? 1 : .35; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
+
+  for (const pad of pads) drawPad(g, pad, W, H, now);
+
+  const aims = all.filter(h => !h.pinched).map(h => h.id === "mouse" ? h.tip : h.pinch);
+  drawBar(g, uiItems(), aims, W, H);
+  if (menuOpen) drawMenu(g, menuTiles(), aims, W, H, {
+    title: "Choose a kit — pinch and hold one", titleY: .2, current: currentKit,
+    drawTile(g, t, { x, y, w, hot, cur }) {
+      g.fillStyle = hot || cur ? "#c8ff2e" : "#f4f4ee"; g.font = `800 ${Math.round(clamp(W * .02, 13, 30))}px system-ui`;
+      g.fillText(t.name, x + w / 2, .4 * H);
+      g.fillStyle = "rgba(244,244,238,.6)"; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px system-ui`;
+      KITS[t.name].forEach((p, i) => g.fillText(p.name, x + w / 2, (.48 + i * .035) * H));
+    },
+  });
+  drawToast(g, st.toast, W, H);
+  drawHands(g, all, W, H, { tips: HIT_TIPS });
+}
+
+// ---------- loop ----------
+let lastList = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  hands.prune(performance.now());
+  draw(now);
+  if (now - lastList > 250) {
+    lastList = now;
+    $("list").innerHTML = pads.map(p => `<div><span><span class="sw" style="background:${p.color}"></span>${p.name}</span><span>${p.key ? p.key.toUpperCase() : ""}</span></div>`).join("") || `<div class="help">No pads. Press Reset kit.</div>`;
+    if (stream) $("list").innerHTML += `<div class="help"><span>Camera / tracker</span><span>${cameraFps(stream)} / ${tracker?.stats.fps ?? 0} fps · ${hands.tracked().length} hand(s)</span></div>`;
+    document.querySelectorAll(".btn.preset").forEach(b => b.classList.toggle("on", b.dataset.name === currentKit));
+    $("fsBtn").textContent = isFull() ? "Exit full screen" : "⛶ Full screen";
+  }
+}
+
+// debugging hooks for the console
+window.__airDrums = {
+  updateHand: (id, lm, t) => hands.update(id, lm, t), release: id => hands.release(id), hands: hands.all,
+  pads: () => pads, hits: () => hitCount, uiPress, uiItems, menuTiles, loadKit, undo, history: history.stack,
+  isMenuOpen: () => menuOpen, audioState: () => A?.ctx.state || "none",
+};
+try { if (!applySnapshot(localStorage.getItem("airDrums"))) loadKit(KIT_NAMES[0], false); } catch { loadKit(KIT_NAMES[0], false); }
+readControls();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
