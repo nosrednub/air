@@ -46,7 +46,7 @@ export const pinchSays = (h, what = "Now let go.") => !h ? "Show me your hand." 
 export function makeGuide({ page, title, moves, lessons, start, live, seen, aims = () => [], onEnd, onBegin }) {
   if (phone.on) lessons = forPhone(page, lessons, aims, pinchSays);
   const KEY = `learned-${page}`, href = page === "air" ? "index.html" : `${page}.html`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
-  let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { learned = new Set(); }
+  let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]").filter(id => lessons.some(l => l.id === id))); } catch { learned = new Set(); }
   // "on" while someone is working through the tutorial, "later" once they've chosen to stop, so a reload picks up where it was
   const TOUR = `tutorial-${page}`, tour = v => { try { if (v) localStorage.setItem(TOUR, v); return localStorage.getItem(TOUR); } catch { return null; } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch {} };
@@ -111,6 +111,8 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
       document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); const w = wanted; wanted = null; if (w) go(w.i, w.one); else if (at < 0 && nextNew(0) >= 0 && (tour() === "on" || (!learned.size && tour() !== "later"))) go(nextNew(0)); } else { show(true); open(false); sheet.open(false); if (s === "idle") go(-1); }
     },
     active: () => at >= 0, has: v => !!lessons[at]?.goal.has?.(v), lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden || sheet.shown() || phone.busy(), ready: () => el.hidden, settings: on => { if (on !== false) { open(false); if (at >= 0) stop(); } sheet.open(on); }, go, forget() { learned.clear(); save(); },
+    /** Opens one lesson by name, on its own. */
+    practise(id) { const i = lessons.findIndex(l => l.id === id); if (i >= 0) begin(i, true); },
     toggle() { if (at >= 0) stop(); else open(); }, escape() { if (sheet.shown()) sheet.open(false); else if (!lib.hidden) open(false); else if (at >= 0) stop(); },
     /** Settings and the tutorial list are real HTML; this lets a pinching hand press things there. x, y: 0..1 of the view. */
     press(x, y) { const p = sheet.shown() ? sheet : !lib.hidden ? reach : null; p?.press(x, y); return !!p; },

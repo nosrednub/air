@@ -129,7 +129,7 @@ export class AirSynth {
   }
 }
 
-class Voice {
+export class Voice {
   constructor(ctx, patch, dest, noiseBuffer, index, midi = null) {
     this.midi = midi; this.written = Math.pow(2, -(patch.octave || 0));
     this.ctx = ctx; this.patch = patch; this.nodes = []; this.noiseBuffer = noiseBuffer; this.level = 0; this.since = 0;

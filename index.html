@@ -5,8 +5,8 @@
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Air · Melody</title>
-<meta name="description" content="Instruments you play in the air with your hands and a webcam: a synth, guitar strings and a drum kit.">
-<meta property="og:title" content="Air"><meta property="og:description" content="A synth, guitar strings and a drum kit you play in the air with your hands and a webcam."><meta property="og:type" content="website">
+<meta name="description" content="Instruments you play in the air with your hands and a webcam: a synth, guitar strings, a drum kit and an orchestra to conduct.">
+<meta property="og:title" content="Air"><meta property="og:description" content="A synth, guitar strings, a drum kit and an orchestra you play in the air with your hands and a webcam."><meta property="og:type" content="website">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
 <link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
@@ -16,7 +16,7 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="index.html">Air</a>
-    <nav class="tabs" aria-label="Instruments"><a href="index.html" class="on" aria-current="page">Melody</a><a href="strings.html">Strings</a><a href="drums.html">Drums</a><a href="control.html">Control</a></nav>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html" class="on" aria-current="page">Melody</a><a href="strings.html">Strings</a><a href="drums.html">Drums</a><a href="conductor.html">Conductor</a><a href="control.html">Control</a></nav>
     <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
@@ -47,8 +47,9 @@ import { makeAudio, noteHz, noteName } from "./js/audio.js";
 import { Midi, midiPanel } from "./js/midi.js";
 import { Stroke } from "./js/stroke.js";
 import { AirSynth, loadEngines, Backing, INSTRUMENTS, INSTRUMENT_NAMES } from "./js/air-synth.js";
-import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, TOP, BOTTOM, fitRow, textSize, zoomFor, phonePress } from "./js/ui.js";
-import { phone, onShape, dpr as pixels } from "./js/phone.js";
+import { layoutBar, sideButtons, drawBar, drawToast, drawPointers, barAt, TOP, BOTTOM, textSize, zoomFor } from "./js/ui.js";
+import { Palette, layoutTips, tipAt, drawTips } from "./js/palette.js";
+import { phone, dpr as pixels } from "./js/phone.js";
 
 const $ = id => document.getElementById(id), canvas = $("overlay"), stage = $("stage");
 // Steps within an octave, in semitones. Fractions are notes between the piano's keys.
@@ -59,10 +60,10 @@ const SCALES = {
 };
 const scaleOf = n => Object.values(SCALES).map(g => g[n]).find(Boolean), SCALE_NAMES = Object.values(SCALES).flatMap(Object.keys);
 const FEELS = { "Step": "Jumps from note to note", "Slide": "Glides between notes", "Free": "Any pitch, no steps" }, BACKINGS = ["Off", "Drone", "Chords"];
-const S = { scale: "Major pentatonic", feel: "Step", root: 0, octave: 3 }; let instrument = "Strings", mine = null, backing = "Off", menu = null, gone = false, guide = null;
+const S = { scale: "Major pentatonic", feel: "Step", root: 0, octave: 3, interval: "Hand" }; let instrument = "Strings", mine = null, backing = "Off", gone = false, guide = null;
 const did = { plants: 0, moves: 0, removes: 0, loops: 0, clears: 0, feels: 0, octaves: 0, soft: 0, loud: 0 };       // counters the lessons watch
 
-const hands = new Hands(stage, { onMove() {}, onPinch(h) { h.ui = press(h.aim); }, onDrop(h) { h.ui = false; }, onLost(h) { if (h === lead) { letGo(h); lead = null; } if (h === other) other = null; gone = true; } });
+const hands = new Hands(stage, { onMove() {}, onPinch(h) { h.ui = press(h.aim, h); }, onDrop(h) { palette.release(h, bar()); h.ui = false; }, onLost(h) { if (palette.owner === h) palette.owner = null; if (h === lead) { letGo(h); lead = null; } if (h === other) other = null; gone = true; } });
 const session = makeSession({ page: "air", hands, ensureAudio, tips: "Raise an open hand to play." }), say = session.status;
 const midi = new Midi(); let A = null, synth = null, back = null, building = null;
 function ensureAudio() {
@@ -108,20 +109,42 @@ function tapping(h, t) {
 }
 
 // ---------- from gesture to notes ----------
+// The scales with five or six notes leave gaps, so the second hand fills them in from the full scale they belong to.
+const PARENT = { "Major pentatonic": "Major", "Minor pentatonic": "Minor", "Blues": "Minor", "Hirajoshi": "Minor" };
+let family = [], ladder = [];                           // every note the second hand can land on
 let notes = [];                                         // every step on screen, low to high (MIDI, may be fractional)
-function layout() { const sc = scaleOf(S.scale), base = 12 * (S.octave + 1) + S.root, octaves = sc.length > 9 ? 1 : 2; notes = []; for (let o = 0; o < octaves; o++) sc.forEach(i => notes.push(base + o * 12 + i)); notes.push(base + octaves * 12); ready();
+function layout() { const sc = scaleOf(S.scale), base = 12 * (S.octave + 1) + S.root, octaves = sc.length > 9 ? 1 : 2; notes = []; for (let o = 0; o < octaves; o++) sc.forEach(i => notes.push(base + o * 12 + i)); notes.push(base + octaves * 12); family = scaleOf(PARENT[S.scale] || S.scale); ladder = []; for (let o = -2; o < octaves + 2; o++) family.forEach(i => ladder.push(base + o * 12 + i)); ready();
   const [lo, hi] = reachOf(instrument), sel = $("octave"); sel.replaceChildren(...Array.from({ length: hi - lo + 1 }, (_, i) => new Option(`${noteName(12 * (lo + i + 1) + S.root)} to ${noteName(12 * (lo + i + 1 + octaves) + S.root)}`, lo + i, false, lo + i === S.octave))); }
 const yOf = i => mix(BOTTOM, TOP, notes.length > 1 ? i / (notes.length - 1) : .5);
 /** Pitch at a fractional step, continuing past the top of the view. */
 const pitchAt = q => { const n = notes.length - 1, sc = scaleOf(S.scale).length, one = i => i <= n ? notes[Math.max(0, i)] : notes[n] + (one0(i - n)); const one0 = k => Math.floor(k / sc) * 12 + scaleOf(S.scale)[k % sc]; const lo = Math.floor(q); return mix(one(lo), one(lo + 1), q - lo); };
 const yNote = m => { let i = 0; while (i < notes.length - 2 && notes[i + 1] <= m) i++; return clamp(mix(yOf(i), yOf(i + 1), (m - notes[i]) / (notes[i + 1] - notes[i])), .11, .95); };
-const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, y: .5, twist: 0, echo: 0, arp: false, vel: 0, hitAt: -1e9 }, pointer = { down: false, x: .5, y: .5 };
+const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, y: .5, twist: 0, echo: 0, arp: false, vel: 0, hitAt: -1e9 }, pointer = { down: false, x: .5, y: .5, get aim() { return this; } };
+
+// ---------- two hands, two notes ----------
+const SPANS = ["Unison", "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "4th", "Tritone", "5th", "Minor 6th", "Major 6th", "Minor 7th", "Major 7th", "Octave", "Minor 9th", "Major 9th", "Minor 10th", "Major 10th", "11th", "Sharp 11th", "12th", "Minor 13th", "Major 13th", "Minor 14th", "Major 14th", "Two octaves"];
+const spanOf = d => SPANS[Math.round(Math.abs(d))] || "Over two octaves", rung = m => { let b = 0; ladder.forEach((n, i) => { if (Math.abs(n - m) < Math.abs(ladder[b] - m)) b = i; }); return b; };
+/** The note n steps up the scale from m (2 steps is a third). Scales that don't have seven notes use the plain intervals of a major scale. */
+const above = (m, n) => { if (family.length !== 7) return m + [0, 2, 4, 5, 7, 9, 11, 12][n]; const i = rung(m); return m + ladder[i + n] - ladder[i]; };
+/** The second note: where the other hand is, or a set distance from the first.  */
+function second(t) {
+  if (S.interval === "Off") return null; if (S.interval !== "Hand") return { midi: above(now.midi, S.interval - 1), l: 1 };
+  const h = other; if (!h) { now.apart = null; return null; } const p = playingPoint(h, t), a = now.apart;
+  if (h.ui || h.pinched || h.grab || h.aim.y < TOP - .04 || palette.over(h.aim, bar())) {                    // busy with something else: stay as far apart as you were
+    if (!a) return null; const i = rung(now.midi) + a.steps; return { midi: family.length === 7 && S.feel !== "Free" && ladder[i] != null ? ladder[i] : now.midi + a.semis, l: h.pinched || h.open > .3 ? 1 : 0 };
+  }
+  const at = y => pitchAt(clamp((BOTTOM - y) / (BOTTOM - TOP), 0, 1) * (notes.length - 1)), l = clamp((h.open - .2) / .35, 0, 1);
+  if (S.feel === "Free") { const m = at(p.y); now.apart = { steps: rung(m) - rung(now.midi), semis: m - now.midi }; return { midi: m, l }; }
+  // Count scale steps between the hands rather than snapping each hand by itself, so an interval holds while both move.
+  const place = m => { let i = ladder.findIndex(n => n > m); i = i < 0 ? ladder.length - 1 : Math.max(1, i); return i - 1 + (m - ladder[i - 1]) / (ladder[i] - ladder[i - 1]); }, d = place(at(p.y)) - place(at(now.y)), steps = a && a.held && Math.abs(d - a.steps) < .68 ? a.steps : Math.round(d);
+  const from = rung(now.midi), to = ladder[clamp(from + steps, 0, ladder.length - 1)], m = now.midi + to - ladder[from]; now.apart = { steps, semis: m - now.midi, held: true }; return { midi: m, l };
+}
 function play(t) {
-  let src = null, level = 0, target = 0, echo = S.echo, twist = 0, arp = false; const paused = menu || guide?.busy();
+  let src = null, level = 0, twist = 0, arp = false; const paused = guide?.busy();
   if (pointer.down) { src = pointer; level = .85; }
-  else if (lead && !lead.ui && !paused) { src = playingPoint(lead, t); level = lead.open < .14 ? 0 : Math.pow((lead.open - .14) / .86, .8); twist = lead.twist; }
+  else if (lead && !lead.ui && !paused && !palette.over(lead.aim, bar())) { src = playingPoint(lead, t); level = lead.open < .14 ? 0 : Math.pow((lead.open - .14) / .86, .8); twist = lead.twist; }
   if (other && !paused && other.pinched && !other.ui) drag(other); else if (other) other.grab = null;
-  if (other && !paused) { other.palmF ||= new PointFilter(1.5, 14); const p = other.palmF.next(other.palm.x, other.palm.y, t); target = other.grab ? other.grab.harmony : clamp((.86 - p.y) / .6, 0, 1) * 3; if (other.charge === 1) target = clamp((.86 - p.y) / .6, 0, 1) * 3; echo = Math.max(S.echo, .62 * other.open); if (!other.pinched || other.ui || other.open <= .4 || other.grab?.moved) other.since = 0; else other.since ||= t; other.charge = other.since && now.on ? clamp((t - other.since) / 400, 0, 1) : 0; arp = other.charge === 1; }
+  if (other && !paused) { if (!other.pinched || other.ui || other.open <= .4 || other.grab?.moved) other.since = 0; else other.since ||= t; other.charge = other.since && now.on ? clamp((t - other.since) / 400, 0, 1) : 0; arp = other.charge === 1; }
   const keys = !!INSTRUMENTS[instrument].tapped; let vel = 0; if (keys && src && src !== pointer) vel = tapping(lead, t);
   let step = now.idx;
   if (src) {
@@ -136,23 +159,22 @@ function play(t) {
     if (vel) { now.vel = vel; now.hitAt = t; vel < .45 ? did.soft++ : vel > .62 ? did.loud++ : 0; if (INSTRUMENTS[instrument].tapped) rings.push({ t: performance.now(), x: now.x, y: yNote(pitchAt(now.idx)), c: tint(), k: .4 + 1.6 * vel }); }
     if (lead && src && src !== pointer && lead.open < .12) { lead.shutAt ||= t; if (t - lead.shutAt > 350) synth?.release(.2); } else if (lead) lead.shutAt = 0;
   }
-  now.on = level > .02; if (keys && now.on) level = Math.max(.03, now.vel * Math.exp(-(t - now.hitAt) / 900)); Object.assign(now, { level, harmony: target, twist, echo });
+  now.on = level > .02; if (keys && now.on) level = Math.max(.03, now.vel * Math.exp(-(t - now.hitAt) / 900)); Object.assign(now, { level, twist });
+  const two = now.on && !paused ? second(t) : null; const same = two && Math.abs(two.midi - now.midi) < .05; Object.assign(now, { harmony: two && !same ? two.l : 0, second: two?.midi ?? null, interval: two && two.l > .05 ? spanOf(two.midi - now.midi) : null });
   gestures(t); if (lead?.holding) level = 0;             // moving a planted note: that's the one you hear
   now.arp = arp && now.on;
   if (!synth || A.ctx.state !== "running") return;
-  // harmonies: in the scale where it has one, plain thirds and fifths where it's too fine-grained for that
-  const n = scaleOf(S.scale).length, deg = n > 9 ? null : n >= 6 ? [2, 4] : [2, 3];
-  const chord = [now.midi, deg ? pitchAt(step + deg[0]) : now.midi + 4, deg ? pitchAt(step + deg[1]) : now.midi + 7, now.midi + 12];
-  const gains = [1, clamp(target, 0, 1) * .62, clamp(target - 1, 0, 1) * .55, clamp(target - 2, 0, 1) * .45];
-  synth.setEcho(echo);
-  arpNotes = now.arp ? [chord[0], chord[1], chord[2], chord[3], chord[1] + 12, chord[3], chord[2], chord[1]].slice(0, target > 1.5 ? 8 : 4) : null; if (arpNotes) gains.fill(0, 1);
-  now.chord = chord.map((m, i) => ({ midi: m, l: i ? clamp(target - i + 1, 0, 1) : 1 }));
+  const pair = now.harmony > .02, chord = pair ? [now.midi, now.second] : [now.midi], gains = [1, .8 * now.harmony], far = pair ? now.second : above(now.midi, 4);
+  synth.setEcho(S.echo);
+  arpNotes = now.arp ? [now.midi, far, now.midi + 12, far + 12, now.midi + 12, far] : null; if (arpNotes) gains.fill(0, 1);
+  now.chord = chord.map((m, i) => ({ midi: m, l: i ? now.harmony : 1 }));
   const out = chord.map((m, i) => ({ hz: noteHz(m), level: (keys ? now.vel : level) * gains[i] })); let hit = false;
   if (keys) { if (vel) { hit = true; synth.tap(out.filter(o => o.level > .03), now.bright); } }
   else if (INSTRUMENTS[instrument].struck) {
     if (level > .02 && (!was || now.idx !== now.struck)) hit = true;
     else if (level > .02 && twist > .35 && t - lastRoll > 230 - 130 * twist) { lastRoll = t; hit = true; }              // twisting rolls the bell
     if (hit) out.forEach(o => { if (o.level > .06) synth.strike(o.hz, o.level, now.bright); }); now.struck = level > .02 ? now.idx : -1;
+    const n2 = pair && level > .02 ? Math.round(now.second * 10) : null; if (n2 != null && n2 !== now.struck2 && !hit && out[1].level > .06) { synth.strike(out[1].hz, out[1].level, now.bright); hit = true; } now.struck2 = n2;       // the other hand moved to a new note by itself
   } else synth.play(out, now.bright, S.feel === "Slide" ? .1 : .007, twist);
   if (rec) rec.frames.push({ t: t / 1000, notes: out, bright: now.bright, twist, hit, on: level > .02, x: now.x, midi: now.midi, c: tint() });
 }
@@ -164,7 +186,7 @@ function setOctave(o) { const [lo, hi] = reachOf(instrument), v = clamp(o, lo, h
 const range = () => `${noteName(Math.round(notes[0]))} to ${noteName(Math.round(notes[notes.length - 1]))}`;
 /** Pinch with the other hand and drag up or down to move the whole range, one octave for each stretch. */
 function drag(h) {
-  const y = h.palm.y; h.grab ||= { y, rest: y, harmony: now.harmony, moved: false }; const bells = h.charge === 1;
+  const y = h.palm.y; h.grab ||= { y, rest: y, moved: false }; const bells = h.charge === 1;
   if (!bells && Math.abs(y - h.grab.rest) > .02) { h.grab.rest = y; h.since = 0; }                              // on the move, so not asking for the bells
   const d = h.grab.y - y; if (Math.abs(d) > (bells ? .12 : .09)) { setOctave(S.octave + Math.sign(d)); h.grab.moved = true; h.grab.y = y; h.charge = 0; }
 }
@@ -214,33 +236,43 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { han
 
 // ---------- controls ----------
 const mark = (el, v) => document.querySelectorAll(`#${el} .btn`).forEach(b => { const on = b.dataset.name === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-const store = () => { try { localStorage.setItem("airSettings", JSON.stringify({ instrument: mine || instrument, scale: S.scale, feel: S.feel, root: S.root, octave: S.octave })); } catch {} };
+const store = () => { try { localStorage.setItem("airSettings", JSON.stringify({ instrument: mine || instrument, scale: S.scale, feel: S.feel, root: S.root, octave: S.octave, interval: S.interval })); } catch {} };
 /** A piano's notes take a moment to work out, so have the ones in reach waiting. */
 function ready() { const kind = INSTRUMENTS[instrument].struck; if (synth?.hammered[kind]) synth.hammered[kind].prepare([0, 12, -12].flatMap(d => notes.map(n => n + d)).filter(n => n > 20 && n < 109).map(noteHz)); }
 /** passing: only for the length of a lesson, so your own choice comes back afterwards. */
 function choose(n, passing = false) { if (!passing && mine) mine = n; instrument = n; synth?.release(.3); synth?.use(n); const [lo, hi] = reachOf(n); S.octave = clamp(S.octave, lo, hi); layout(); mark("instruments", n); store(); play(performance.now()); }
-const cycle = (list, v, d = 1) => list[(list.indexOf(v) + d + list.length) % list.length];
 function setFeel(n) { S.feel = n; midi.slide = n !== "Step"; did.feels++; mark("feels", n); store(); }
 function setScale(n) { S.scale = n; $("scale").value = n; layout(); store(); if (backing !== "Off") setBacking(backing); }
 function setBacking(k) { backing = k; mark("backings", k); back?.set(k, 48 + S.root - (S.root > 6 ? 12 : 0), !scaleOf(S.scale).some(v => v > 3.6 && v < 4.6)); if (k !== "Off") ensureAudio().catch(() => {}); }
-const bar = () => !guide?.ready() ? [] : layoutBar([{ id: "prev", label: "◀", w: .036 }, { id: "pick", label: instrument, w: .105, on: menu === "instrument" }, { id: "next", label: "▶", w: .036 }, { gap: .006 }, ...(INSTRUMENTS[instrument].struck ? [] : [{ id: "feel", label: `Notes: ${S.feel}`, w: .108, glow: guide.lesson() === "feel" }]), { id: "scale", label: S.scale, w: .138, on: menu === "scale" }, { gap: .006 }, { id: "down", label: "▼", w: .036, glow: guide.lesson() === "octave" }, { id: "up", label: "▲", w: .036, glow: guide.lesson() === "octave" }, { id: "range", label: range().replace(" to ", "–"), w: .074, plain: true }, ...(planted.length + loops.length ? [{ gap: .006 }, { id: "clear", label: "Clear", w: .066 }] : [])], [guide?.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
-const tiles = () => gridTiles(menu === "scale" ? SCALE_NAMES : INSTRUMENT_NAMES, menu === "scale" ? 5 : 4, { x0: .06, x1: .94, y0: menu === "scale" ? .27 : .22, y1: .86, under: Math.max(0, ...extras().map(e => e.y1)) + .012 });
-const turn = (id, d = 1) => { const s = $(id); s.selectedIndex = (s.selectedIndex + d + s.length) % s.length; s.dispatchEvent(new Event("input")); };
-/** Settings along the top of the scale menu that change without closing it. */
-const extras = () => fitRow(menu !== "scale" ? [] : [["◀", .05, () => turn("root", -1)], [`Key: ${$("root").selectedOptions[0].text}`, .11, () => turn("root")], ["▶", .05, () => turn("root")], ["Close", .1, () => { menu = null; }]].reduce((a, [label, w, go]) => { const x0 = a.length ? a[a.length - 1].x1 + .012 : .32; return [...a, { label, go, x0, x1: x0 + w, y0: .15, y1: .235 }]; }, []));
-function press(p) {
+const setTo = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("input")); }, ECHOES = [[0, "Off"], [.16, "Light"], [.34, "Medium"], [.6, "Deep"]];
+const palette = new Palette(() => [
+  { id: "sound", cap: "Sound", w: .102, value: instrument, options: INSTRUMENT_NAMES.map(v => ({ v, label: v })), pick: v => choose(v) },
+  { id: "interval", cap: "Interval", w: .08, cell: .1, value: S.interval, options: ["Hand", 2, 3, 4, 5, 6, 7, 8, "Off"].map(v => ({ v, label: { Hand: "By hand", 2: "2nd", 3: "3rd", 8: "Octave" }[v] || (v > 3 ? `${v}th` : v) })), pick: v => { S.interval = v; store(); } },
+  { id: "octave", cap: "Range", w: .076, cell: .11, value: S.octave, options: Array.from({ length: reachOf(instrument)[1] - reachOf(instrument)[0] + 1 }, (_, i) => { const o = reachOf(instrument)[1] - i, m = 12 * (o + 1) + S.root; return { v: o, label: `${noteName(m)}–${noteName(m + notes.at(-1) - notes[0])}` }; }), pick: setOctave },
+  ...(INSTRUMENTS[instrument].struck ? [] : [{ id: "feel", cap: "Notes", w: .064, value: S.feel, options: Object.keys(FEELS).map(v => ({ v, label: v })), pick: setFeel }]),
+  { id: "echo", cap: "Echo", w: .068, value: S.echo, label: ECHOES.reduce((a, b) => Math.abs(b[0] - S.echo) < Math.abs(a[0] - S.echo) ? b : a)[1], options: ECHOES.map(([v, label]) => ({ v, label })), pick: v => setTo("echo", v) },
+  { id: "scale", cap: "Scale", w: .124, value: S.scale, options: SCALE_NAMES.map(v => ({ v, label: v })), pick: v => setScale(v) },
+  { id: "root", cap: "Key", w: .046, cell: .07, value: S.root, options: [...$("root").options].map(o => ({ v: +o.value, label: o.text })), pick: v => setTo("root", v) },
+]);
+const bar = () => !guide?.ready() ? [] : layoutBar([...palette.items({ octave: "octave", feel: "feel", quick: "sound" }[guide.lesson()]), ...(planted.length + loops.length ? [{ id: "clear", label: "Clear", w: .054 }] : [])], sideButtons(guide));
+/** What your hands can do right now, along the bottom. It changes as you raise a second hand or reach a planted note. */
+function tips() {
+  if (!session.live() || guide.active() || guide.busy() || rec) return []; const I = INSTRUMENTS[instrument], more = planted.length + loops.length ? [{ move: "Hold two fists", does: "clear it all", lesson: "clear" }] : [];
+  if (lead && (lead.holding || lead.pinched && !lead.ui && under() || under())) return layoutTips([{ move: "Pinch and move", does: "carry this note", lesson: "drag", on: !!lead.holding }, { move: "Pinch and hold still", does: "remove it", lesson: "remove", level: lead.charge || 0 }, ...more]);
+  if (other) return layoutTips([S.interval === "Hand" ? { move: "Other hand up or down", does: now.interval || "choose the interval", lesson: "interval", on: now.harmony > .05 } : { move: "Interval button", does: "By hand, to steer it", lesson: "quick" }, { move: "Pinch it and hold", does: "bell pattern", lesson: "pattern", level: other.charge || 0 }, { move: "Pinch it and drag", does: "change range", lesson: "octave", on: !!other.grab?.moved }, { move: "Close it", does: "record a loop", lesson: "loop" }, ...more]);
+  return layoutTips([...(I.tapped ? [{ move: "Tap your fingers", does: "strike a key", lesson: "tap", level: now.on ? now.level : 0 }] : [{ move: "Up and down", does: "change the note", lesson: "pitch" }, { move: "Open and close", does: "volume", lesson: "silence", level: now.on ? now.level : 0 }]), { move: "Side to side", does: "tone", lesson: "tone", level: now.on ? now.bright : 0 }, ...(I.tapped ? [] : [{ move: "Twist", does: I.struck ? "roll" : "vibrato", lesson: "vibrato", level: now.on ? now.twist : 0 }]), { move: "Pinch and hold", does: "plant a note", lesson: "plant", level: lead?.charge || 0 }, { move: "Raise your other hand", does: "add a second note", lesson: "interval" }]);
+}
+/** by: the hand or the mouse. The playing hand can't press the tips, since pinching down there plants a low note. */
+function press(p, by) {
   if (guide?.press(p.x, p.y)) return true;
-  if (menu) {
-    const e = extras().find(e => p.x > e.x0 - .005 && p.x < e.x1 + .005 && p.y > e.y0 - .01 && p.y < e.y1 + .01); if (e) { e.go(); return true; }        // these stay open, so you can keep going
-    const t = tileAt(p, tiles()), m = menu; if (t) { menu = null; m === "scale" ? setScale(t.name) : choose(t.name); } else if (barAt(p, bar()) || p.y > .9) menu = null; return true;
-  }
-  const b = barAt(p, bar()); if (phonePress(b)) return true; if (!b) return false;
-  ({ prev: () => choose(cycle(INSTRUMENT_NAMES, instrument, -1)), next: () => choose(cycle(INSTRUMENT_NAMES, instrument)), pick: () => { menu = "instrument"; }, scale: () => { menu = "scale"; }, feel: () => setFeel(cycle(Object.keys(FEELS), S.feel)), up: () => setOctave(S.octave + 1), down: () => setOctave(S.octave - 1), clear: clearAll, moves: () => guide.toggle(), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.(); return true;
+  const b = barAt(p, bar()); if (palette.press(p, by, bar(), b)) return true;
+  if (!b) { const t = by !== lead && tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
+  ({ clear: clearAll, moves: () => guide.toggle(), learn: () => guide.open(true), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.(); return true;
 }
 const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
-stage.addEventListener("pointerdown", async e => { const p = at(e); stage.setPointerCapture(e.pointerId); const ready = ensureAudio().catch(() => {}); if (press(p)) return; Object.assign(pointer, p, { down: true, hover: true }); await ready; play(performance.now()); });
+stage.addEventListener("pointerdown", async e => { const p = at(e); stage.setPointerCapture(e.pointerId); const ready = ensureAudio().catch(() => {}); Object.assign(pointer, p); if (press(p, pointer)) return; Object.assign(pointer, { down: true, hover: true }); await ready; play(performance.now()); });
 stage.addEventListener("pointermove", e => { Object.assign(pointer, at(e), { hover: true }); if (pointer.down) play(performance.now()); });
-for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { pointer.down = false; play(performance.now()); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { palette.release(pointer, bar()); pointer.down = false; play(performance.now()); });
 stage.addEventListener("pointerleave", () => { pointer.hover = false; });
 addEventListener("keydown", e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.target.closest?.("input, select")) return; const k = e.key.toLowerCase(), t = performance.now();
@@ -272,11 +304,11 @@ function draw(t) {
   }
   if (now.on) { const y = y0 * H, s = g.createLinearGradient(0, y - glide / 2, 0, y + glide / 2); s.addColorStop(0, `rgba(${rgb},0)`); s.addColorStop(.5, `rgba(${rgb},${.2 * now.level})`); s.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = s; g.fillRect(0, y - glide / 2, W, glide); }
   // the melody drifts away from your hand like ink, thicker where it was louder
-  trail.push({ t, x: now.x, y: y0, l: lead?.holding ? 0 : now.level, c: rgb, h: other && now.on && now.chord ? now.chord.slice(1).map(n => n.l > .1 ? { y: yNote(n.midi), l: n.l } : null) : null }); trail = trail.filter(p => t - p.t < 3200);
+  trail.push({ t, x: now.x, y: y0, l: lead?.holding ? 0 : now.level, c: rgb, h: now.on && now.chord ? now.chord.slice(1).map(n => n.l > .1 ? { y: yNote(n.midi), l: n.l } : null) : null }); trail = trail.filter(p => t - p.t < 3200);
   g.lineCap = "butt"; g.globalCompositeOperation = "lighter"; const px = p => (p.x - (t - p.t) / 1000 * .22) * W;
   for (const [w, a] of [[17, .05], [8, .12], [2.6, .8]]) for (let i = 1; i < trail.length; i++) { const p = trail[i - 1], q = trail[i]; if (p.l < .02 || q.l < .02 || q.t - p.t > 200) continue; const fade = 1 - (t - q.t) / 3200; g.beginPath(); g.moveTo(px(p), p.y * H); g.lineTo(px(q), q.y * H); g.strokeStyle = `rgba(${q.c},${a * fade})`; g.lineWidth = w * zoom * (.35 + q.l); g.stroke(); }
   for (let i = 1; i < trail.length; i++) { const p = trail[i - 1], q = trail[i]; if (!p.h || !q.h || p.l < .02 || q.l < .02 || q.t - p.t > 200) continue; const fade = 1 - (t - q.t) / 3200; q.h.forEach((n, k) => { if (!n || !p.h[k]) return; g.beginPath(); g.moveTo(px(p), p.h[k].y * H); g.lineTo(px(q), n.y * H); g.strokeStyle = `rgba(${T.blueRGB},${.6 * fade * n.l})`; g.lineWidth = 2.2 * zoom; g.stroke(); }); }   // harmonies, in the other hand's colour
-  if (other && now.on && now.chord) now.chord.slice(1).forEach(n => { if (n.l > .1 && n.midi <= notes[notes.length - 1] + 5) { glow(g, now.x * W, yNote(n.midi) * H, 18 * zoom * n.l, T.blueRGB, .8); g.beginPath(); g.arc(now.x * W, yNote(n.midi) * H, 5 * zoom * n.l, 0, 7); g.fillStyle = `rgb(${T.blueRGB})`; g.fill(); } });
+  if (now.on && now.chord) now.chord.slice(1).forEach(n => { if (n.l > .1 && n.midi <= notes[notes.length - 1] + 5) { glow(g, now.x * W, yNote(n.midi) * H, 18 * zoom * n.l, T.blueRGB, .8); g.beginPath(); g.arc(now.x * W, yNote(n.midi) * H, 5 * zoom * n.l, 0, 7); g.fillStyle = `rgb(${T.blueRGB})`; g.fill(); } });
   if (now.on && synth) {                                 // the sound itself, as it leaves the speakers
     synth.analyser.getFloatTimeDomainData(scope); let s = 0; for (let i = 1; i < 500; i++) if (scope[i - 1] < 0 && scope[i] >= 0) { s = i; break; }
     const x0 = now.x * W, span = W - x0, y = y0 * H; g.beginPath();
@@ -300,28 +332,23 @@ function draw(t) {
   if (now.on) glow(g, now.x * W, y0 * H, (22 + 40 * now.level) * zoom, rgb, .55); g.globalCompositeOperation = "source-over";
 
   const pts = [...all.map(h => h.aim), ...(pointer.hover ? [pointer] : [])];
-  if (session.live() && !guide.busy() && !guide.active()) meters(g, W, H);
+  drawInterval(g, W, H, zoom); drawTips(g, tips(), pts, W, H);
   if (rec) { const s = ((t - rec.from) / 1000).toFixed(1), x = W / 2, y = H * .945; g.font = `600 ${Math.round(16 * zoom)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(20,14,16,.9)"; g.beginPath(); g.roundRect(x - 110 * zoom, y - 17 * zoom, 220 * zoom, 34 * zoom, 17 * zoom); g.fill(); g.fillStyle = `rgba(${T.dangerRGB},${.6 + .4 * Math.sin(t / 160)})`; g.beginPath(); g.arc(x - 88 * zoom, y, 7 * zoom, 0, 7); g.fill(); g.fillStyle = T.ink; g.fillText(`Recording ${s} s`, x + 8 * zoom, y); }
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menu) drawMenu(g, tiles(), pts, W, H, { title: menu === "scale" ? "" : "Pinch an instrument", titleY: .165, current: menu === "scale" ? S.scale : instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${textSize(W, .0165, 12, 28)}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
-  if (menu) for (const e of extras()) { const hot = pts.some(p => p.x > e.x0 && p.x < e.x1 && p.y > e.y0 - .01 && p.y < e.y1 + .01); g.beginPath(); g.roundRect(e.x0 * W, e.y0 * H, (e.x1 - e.x0) * W, (e.y1 - e.y0) * H, 12); g.fillStyle = hot ? `rgba(${T.accentRGB},.25)` : "rgba(255,255,255,.09)"; g.fill(); g.fillStyle = hot ? T.accent : T.ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${textSize(W, .0145, 11, 24)}px system-ui`; g.fillText(e.label, (e.x0 + e.x1) / 2 * W, (e.y0 + e.y1) / 2 * H, (e.x1 - e.x0) * W * .9); }
-  if (other && !guide.busy() && !menu) rungs(g, W, H, zoom);
+  palette.draw(g, bar(), pts, W, H);
   for (const h of all) drawHand(g, h, W, H, { color: h === lead ? rgb : T.blueRGB, dots: [] });
-  drawPointers(g, hands, W, H, { charge: h => h.charge < 1 ? h.charge : 0, label: h => h === other ? "Hold for bells, drag for octaves" : h.pick?.p ? "Hold to remove" : "Hold to plant" });
+  drawPointers(g, hands, W, H, { charge: h => h.charge < 1 ? h.charge : 0, label: h => h === other ? "Hold for bells, drag for range" : h.pick?.p ? "Hold to remove" : "Hold to plant" });
   drawToast(g, guide.active() ? null : session.toast(), W, H); if (guide.nudge(t)) drawNudge(g, W, H);
 }
-/** What the other hand is adding: a rung for each harmony, at the height that brings it in. */
-function rungs(g, W, H, zoom) {
-  const right = other.palm.x > .82, x = (other.palm.x + (right ? -1 : 1) * Math.max(.075, other.size * hands.unit() * .9)) * W, names = ["Third", "Fifth", "Octave"]; g.textBaseline = "middle"; g.textAlign = right ? "right" : "left"; g.lineCap = "round";
-  names.forEach((n, i) => { const k = clamp(now.harmony - i, 0, 1), y = (.86 - .2 * (i + .5)) * H, note = now.on && now.chord ? "  " + label(now.chord[i + 1].midi) : "", dir = right ? -1 : 1, c = `rgba(${k > .1 ? T.accentRGB : T.inkRGB},${.4 + .6 * k})`;
-    g.strokeStyle = "rgba(10,10,14,.6)"; g.lineWidth = 8 * zoom; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dir * 26 * zoom, y); g.stroke(); g.strokeStyle = c; g.lineWidth = 4 * zoom; g.stroke();
-    g.font = `600 ${Math.round(15 * zoom)}px system-ui`; const s = n + (k > .1 ? note : ""); g.strokeStyle = "rgba(10,10,14,.7)"; g.lineWidth = 4; g.lineJoin = "round"; g.strokeText(s, x + dir * 38 * zoom, y); g.fillStyle = c; g.fillText(s, x + dir * 38 * zoom, y); });
-}
-/** Small live meters, only for what's in use, so they inform without filling the screen. */
-function meters(g, W, H) {
-  if (rec) return; const list = now.on ? INSTRUMENTS[instrument].tapped ? [["Strike", now.vel], ["Tone", now.bright]] : [["Volume", now.level], ["Tone", now.bright], ["Vibrato", now.twist]] : []; if (other) list.push(["Echo", now.echo / .62]);
-  const w = phone.on ? 58 : W * .07, gap = phone.on ? 12 : W * .022, y = H * .965, f = textSize(W, .0115, 10, 19); let x = W / 2 - (list.length * (w + gap) - gap) / 2; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = `550 ${f}px system-ui`;
-  for (const [n, v] of list) { if (v > .03) { g.fillStyle = `rgba(${T.inkRGB},.85)`; g.fillText(n, x + w / 2, y - 7); g.fillStyle = "rgba(255,255,255,.14)"; g.beginPath(); g.roundRect(x, y, w, 5, 3); g.fill(); g.fillStyle = T.accent; g.beginPath(); g.roundRect(x, y, w * clamp(v, .04, 1), 5, 3); g.fill(); } x += w + gap; }
+/** The second note, tied to the first, with the distance between them named. */
+function drawInterval(g, W, H, zoom) {
+  if (!now.on || !now.interval || palette.open || guide.busy()) return; const hand = S.interval === "Hand" && other?.at, x0 = now.x * W, y0 = yNote(now.midi) * H, y1 = yNote(now.second) * H, x1 = hand ? other.at.x * W : x0, a = .4 + .6 * now.harmony;
+  g.lineCap = "round"; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); for (const [w, c] of [[9, "rgba(10,10,14,.35)"], [2.5, `rgba(${T.blueRGB},${a})`]]) { g.strokeStyle = c; g.lineWidth = w * zoom; g.stroke(); }
+  if (hand) { g.beginPath(); g.arc(x1, y1, 9 * zoom, 0, 7); g.fillStyle = `rgba(${T.blueRGB},${a})`; g.fill(); }
+  const down = now.second < now.midi - .05, big = now.interval, small = big === "Unison" ? label(now.midi) : `${label(now.midi)} and ${label(now.second)}${down ? ", below" : ""}`; g.textAlign = "center"; g.textBaseline = "middle";
+  const f = Math.round(27 * zoom), f2 = Math.round(15 * zoom); g.font = `700 ${f}px system-ui`; let w = g.measureText(big).width; g.font = `550 ${f2}px system-ui`; w = Math.max(w, g.measureText(small).width) + 34 * zoom; const h = 68 * zoom;
+  const x = clamp(hand ? (x0 + x1) / 2 : x0 - w / 2 - 70 * zoom, w / 2 + 70 * zoom, W - w / 2 - 8), y = clamp((y0 + y1) / 2, TOP * H + h / 2, BOTTOM * H - h / 2);
+  g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 18 * zoom); g.fillStyle = "rgba(14,14,20,.86)"; g.fill(); g.fillStyle = "#c3d6e6"; g.font = `700 ${f}px system-ui`; g.fillText(big, x, y - 10 * zoom); g.fillStyle = T.ink; g.font = `550 ${f2}px system-ui`; g.fillText(small, x, y + 19 * zoom);
 }
 function frame() { requestAnimationFrame(frame); const t = performance.now(); guide.frame(t); hands.prune(t); if (gone) { gone = false; roles(); play(t); } draw(performance.now()); }
 
@@ -332,9 +359,9 @@ const two = f => t => { const [a, b] = f(t); return [{ x: .74, y: .52, size: .22
 const need = f => () => !lead ? "Show me your hand." : !now.on ? "Open your hand to make a sound." : f();
 const need2 = f => () => !other ? "Bring your other hand into view, on the left." : f();
 const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });
-guide = session.guide = makeGuide({ page: "air", title: "Play music with your bare hands", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["pitch", "silence", "plant", "harmony"],
+guide = session.guide = makeGuide({ page: "air", title: "Play music with your bare hands", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["pitch", "silence", "plant", "interval"],
   // Most lessons need a sound that holds, and one needs the piano. Whatever you were playing comes back at the end.
-  onBegin(l) { menu = null; mine ||= instrument; const n = l.id === "tap" ? "Piano" : INSTRUMENTS[mine].struck ? "Strings" : mine; if (n !== instrument) choose(n, true); }, onEnd() { rec = null; if (mine) { const n = mine; mine = null; if (n !== instrument) choose(n); } },
+  onBegin(l) { palette.close(); if (l.id === "interval") S.interval = "Hand"; mine ||= instrument; const n = l.id === "tap" ? "Piano" : INSTRUMENTS[mine].struck ? "Strings" : mine; if (n !== instrument) choose(n, true); }, onEnd() { rec = null; if (mine) { const n = mine; mine = null; if (n !== instrument) choose(n); } },
   lessons: [
     L("Playing", "play", "Make a sound", "Raise an open hand", "Palm to the camera, about an arm's length away. Hold it there and listen.", keep(1.6, () => now.on), t => [{ x: .5, y: .6 - .1 * wave(t, 2), size: .3 }], { says: () => !lead ? "Show me your hand." : now.on ? "That's you playing." : "Open your fingers." }),
     L("Playing", "pitch", "Higher and lower", "Move up and down", "The ring between your thumb and finger is where you play. Each line is a note. Visit six.", collect(6, () => now.on ? now.idx : null), t => [{ x: .5, y: .5 + .22 * (wave(t, 2.6) - .5) * 2, size: .24, under: lanes }], { says: need(() => "Keep going, all the way up and down.") }),
@@ -345,22 +372,22 @@ guide = session.guide = makeGuide({ page: "air", title: "Play music with your ba
     L("Notes that stay", "plant", "Plant a note", "Pinch and hold to plant a note", "Touch thumb to finger, other fingers up, and hold until the circle closes. The note stays there. Plant two.", more(2, () => did.plants), t => { const k = hold(t); return [{ x: .5, y: .5, size: .3, pinch: k, under(g, W, H) { if ((t / 2.4) % 1 > .3) seedAt(g, W, H, .5 + .168 * H / W, .42); } }]; }, { begin() { while (planted.length > 3) uproot(planted[0]); }, says: () => pinchSays(lead, lead?.used ? "Planted. Let go, and play over it." : "Hold still while the circle closes."), tip: "Like an OK sign: three fingers up, thumb and finger touching.", linger: 2000 }),
     L("Notes that stay", "drag", "Move a planted note", "Pinch a planted note and move it", "Put the ring on a glowing note, pinch, and carry it to a new pitch. Then let go.", more(2, () => did.moves), t => { const u = (t / 3) % 1, k = clamp((u - .25) / .4, 0, 1), x = .3 + .28 * k, y = .66 - .3 * k; return [{ x, y, size: .3, pinch: u > .15 && u < .8 ? 1 : 0, under(g, W, H) { seedAt(g, W, H, x + .168 * H / W, y - .08); } }]; }, { begin() { if (!planted.length && synth) { plant(notes[Math.floor(notes.length * .35)], .42); plant(notes[Math.floor(notes.length * .65)], .62); } }, says: () => lead?.holding ? "Carrying it. Let go to drop it." : !planted.length ? "Plant a note first: pinch." : under() ? "You're on it. Pinch." : "Move the ring onto a glowing note." }),
     L("Notes that stay", "remove", "Remove a planted note", "Hold it to remove it", "Pinch a planted note and keep still until the circle closes. Remove two.", more(2, () => did.removes), t => { const u = (t / 2.6) % 1; return [{ x: .5, y: .5, size: .3, pinch: u > .2 && u < .7 ? 1 : 0, under(g, W, H) { if (u < .55) seedAt(g, W, H, .5 + .168 * H / W, .42); } }]; }, { begin() { if (synth) for (let i = planted.length; i < 2; i++) plant(notes[Math.floor(notes.length * (.35 + .3 * i))], .42 + .2 * i); }, says: () => lead?.used ? "Gone. Let go." : lead?.charge ? "Hold still while the circle closes." : !planted.length ? "Plant a note first: pinch." : under() ? "Pinch, and hold still." : "Move the ring onto a glowing note." }),
-    L("Your other hand", "harmony", "Harmony", "Raise your other hand", "Play with one hand and raise the other. Higher adds a third, then a fifth, then an octave. Find all three.", collect(3, () => now.on && other && now.harmony > .3 ? Math.min(3, Math.ceil(now.harmony - .1)) : null), two(t => [{}, { y: .8 - .4 * wave(t, 3) }]), { says: need2(need(() => ["Raise it higher.", "That's the third.", "And the fifth.", "All three."][Math.min(3, Math.ceil(now.harmony - .1))])) }),
-    L("Your other hand", "echo", "Echo", "Open and close the other hand", "Open adds echo, closed is dry. Open it three times.", reps(3, () => other && other.open > .7, () => other && other.open < .4), two(t => [{}, { fist: wave(t, 2) * .8 }]), { says: need2(() => other.open > .7 ? "Echo. Now relax it." : "Spread it open.") }),
-    L("Your other hand", "pattern", "Bell pattern", "Pinch the other hand", "Hold the pinch and the harmony becomes a running pattern. Hold it twice, about a second each.", reps(2, (() => { let s = 0; return () => { if (!now.arp) { s = 0; return false; } s ||= performance.now(); return performance.now() - s > 900; }; })(), () => !now.arp), two(t => [{}, { pinch: hold(t) }]), { says: need2(() => now.arp ? "Hold it, and move your playing hand." : now.on ? pinchSays(other) : "Keep your playing hand open.") }),
-    L("Your other hand", "octave", "Change octave", "Pinch and drag for more octaves", "Pinch with your other hand and drag up for higher notes, or down for lower. The ▼ ▲ buttons at the top do the same. Change it three times.", more(3, () => did.octaves), two(t => { const u = (t / 2.6) % 1, k = clamp((u - .3) / .35, 0, 1); return [{}, { y: .68 - .32 * k, pinch: u > .15 && u < .8 ? 1 : 0 }]; }), { says: need2(() => other.grab?.moved ? `Now ${range()}. Keep dragging, or let go.` : other.pinched ? "Now drag up or down." : "Pinch with your other hand.") }),
+    L("Your other hand", "interval", "Two notes", "Play a second note", "Your other hand plays its own note, and the distance between your hands is the interval. Move them together to keep it. Find three intervals.", collect(3, () => now.harmony > .5 && now.interval !== "Unison" ? now.interval : null), two(t => [{ y: .5 - .16 * wave(t, 3) }, { y: .66 - .36 * wave(t, 4.6) }]), { says: need2(need(() => now.harmony < .1 && now.interval !== "Unison" ? "Open your other hand." : now.interval === "Unison" ? "The same note. Move one hand." : `${now.interval}. Now find another.`)), tip: "Keep one hand still and move the other slowly.", linger: 2000 }),
+    L("Your other hand", "pattern", "Bell pattern", "Pinch the other hand", "Hold the pinch and your two notes become a running pattern. Hold it twice, about a second each.", reps(2, (() => { let s = 0; return () => { if (!now.arp) { s = 0; return false; } s ||= performance.now(); return performance.now() - s > 900; }; })(), () => !now.arp), two(t => [{}, { pinch: hold(t) }]), { says: need2(() => now.arp ? "Hold it, and move your playing hand." : now.on ? pinchSays(other) : "Keep your playing hand open.") }),
+    L("Your other hand", "octave", "Change octave", "Pinch and drag for more octaves", "Pinch with your other hand and drag up for higher notes, or down for lower. The Range button at the top does the same. Change it three times.", more(3, () => did.octaves), two(t => { const u = (t / 2.6) % 1, k = clamp((u - .3) / .35, 0, 1); return [{}, { y: .68 - .32 * k, pinch: u > .15 && u < .8 ? 1 : 0 }]; }), { says: need2(() => other.grab?.moved ? `Now ${range()}. Keep dragging, or let go.` : other.pinched ? "Now drag up or down." : "Pinch with your other hand.") }),
     L("Loops", "loop", "Record a loop", "Close the other hand to record", "Keep it closed while you play something. Open it, and what you played repeats.", more(1, () => did.loops), two(t => { const u = (t / 4) % 1; return [{ y: u > .2 && u < .7 ? .52 + .14 * Math.sin(t * 6) : .52 }, { fist: u > .15 && u < .72 ? 1 : 0, under(g, W, H) { if (u > .15 && u < .72) { g.beginPath(); g.arc(W * .27, H * .1, H * .045, 0, 7); g.fillStyle = `rgb(${T.dangerRGB})`; g.fill(); } } }]; }), { says: need2(() => rec ? "Recording. Play, then open the other hand." : other.open < .12 ? "Now play with your open hand." : "Close it into a fist."), linger: 3200, won: "Listen, it's looping." }),
     L("Loops", "clear", "Clear everything", "Hold two fists", "Close both hands and hold for a second to clear every loop and planted note.", more(1, () => did.clears), t => { const k = hold(t, 3); return [{ x: .7, y: .5, size: .24, fist: k }, { x: .3, y: .5, size: .24, left: true, fist: k }]; }, { begin() { if (!planted.length && !loops.length && synth) plant(notes[2], .5); }, says: need2(() => gestures.both ? "Hold it." : "Both hands closed.") }),
-    L("Make it yours", "feel", "Steps or slides", "Steps, slides, or anything between", "The glowing button at the top picks how you get from one note to the next. Pinch it to try the other two.", collect(3, (() => { let f = null, d = 0, last = 0; return () => { const n = performance.now(); if (f !== S.feel) { f = S.feel; d = 0; } if (now.on) d += Math.abs(now.y - last); last = now.y; return d > .5 ? f : null; }; })()), t => {
+    L("Make it yours", "quick", "Quick changes", "Change a setting in one move", "Pinch any button at the top, slide down to a choice and let go. Your playing hand can carry on. Make three changes.", more(3, () => palette.did), two(t => { const u = (t / 2.8) % 1, k = clamp((u - .3) / .3, 0, 1); return [{ y: .6 }, { x: .3, y: .42 + .26 * k, pinch: u > .16 && u < .72 ? 1 : 0, under(g, W, H, rgb) { for (let i = 0; i < 4; i++) { if (i && (u < .18 || u > .74)) continue; g.beginPath(); g.roundRect(W * .3, H * (.12 + .15 * i), W * .22, H * .12, 5); g.fillStyle = `rgba(${rgb},${i && Math.round(k * 2) + 1 === i ? .9 : i ? .3 : .55})`; g.fill(); } } }]; }), { says: () => palette.open ? palette.owner ? "Slide to a choice, then let go." : "Pinch a choice." : palette.did ? "Any button at the top. Try another." : "Reach up and pinch a button." }),
+    L("Make it yours", "feel", "Steps or slides", "Steps, slides, or anything between", "The glowing button picks how you get from one note to the next. Pinch it, slide to another and let go. Try all three.", collect(3, (() => { let f = null, d = 0, last = 0; return () => { const n = performance.now(); if (f !== S.feel) { f = S.feel; d = 0; } if (now.on) d += Math.abs(now.y - last); last = now.y; return d > .5 ? f : null; }; })()), t => {
       const k = Math.floor(t / 2.4) % 3, u = (t / 2.4) % 1, path = v => k === 0 ? Math.round(v * 3) / 3 : k === 1 ? (Math.floor(v * 3) + clamp((v * 3 % 1 - .35) / .3, 0, 1)) / 3 : v; const y = v => .8 - .5 * path(.5 - .5 * Math.cos(v * 6.283));
       return [{ x: .12 + .7 * u, y: y(u) + .1, size: .2, under(g, W, H, rgb) { g.font = "600 13px system-ui"; g.textAlign = "center"; g.fillStyle = T.accent; g.fillText(["Step", "Slide", "Free"][k], W / 2, 13); g.beginPath(); for (let i = 0; i <= 60 * u; i++) { const v = i / 60; g[i ? "lineTo" : "moveTo"](W * (.12 + .7 * v), H * y(v)); } g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 3; g.stroke(); } }]; },
-      { begin() { setFeel("Step"); }, says: need(() => { const next = { Step: "Slide", Slide: "Free", Free: "Step" }[S.feel]; return `${{ Step: "Step: clean, separate notes.", Slide: "Slide: each note melts into the next.", Free: "Free: every pitch in between, like a siren." }[S.feel]} ${guide.has(S.feel) ? `Now pinch the glowing button for ${next}.` : "Move up and down to hear it."}`; }), linger: 2200 }),
+      { begin() { setFeel("Step"); }, says: need(() => { const next = { Step: "Slide", Slide: "Free", Free: "Step" }[S.feel]; return `${{ Step: "Step: clean, separate notes.", Slide: "Slide: each note melts into the next.", Free: "Free: every pitch in between, like a siren." }[S.feel]} ${guide.has(S.feel) ? `Now use the glowing button to choose ${next}.` : "Move up and down to hear it."}`; }), linger: 2200 }),
   ] });
 
 let saved = {}; try { saved = JSON.parse(localStorage.getItem("airSettings")) || {}; } catch {}
-if (saved.root != null) $("root").value = saved.root; if (saved.octave) S.octave = saved.octave; if (INSTRUMENTS[saved.instrument]) instrument = saved.instrument; layout(); read(); setScale(scaleOf(saved.scale) ? saved.scale : S.scale);
+if (saved.root != null) $("root").value = saved.root; if (saved.octave) S.octave = saved.octave; if (saved.interval) S.interval = saved.interval; if (INSTRUMENTS[saved.instrument]) instrument = saved.instrument; layout(); read(); setScale(scaleOf(saved.scale) ? saved.scale : S.scale);
 S.feel = FEELS[saved.feel] ? saved.feel : "Step"; midi.slide = S.feel !== "Step"; midiPanel(midi, m => A?.setMute(m)); mark("feels", S.feel); choose(INSTRUMENTS[saved.instrument] ? saved.instrument : "Strings"); setBacking("Off"); requestAnimationFrame(frame);
-window.__air = { setOctave, reachOf, midi, guide, hands, now, did, choose, setFeel, setScale, setBacking, ensureAudio, audio: () => A, synth: () => synth, pointer, play, bar, tiles, S, instrument: () => instrument, session, notes: () => notes, planted: () => planted, loops: () => loops, rec: () => rec, plant, clearAll, lead: () => lead, other: () => other };
+window.__air = { setOctave, reachOf, midi, guide, hands, now, did, choose, setFeel, setScale, setBacking, ensureAudio, audio: () => A, synth: () => synth, pointer, play, bar, palette, tips, S, instrument: () => instrument, session, notes: () => notes, planted: () => planted, loops: () => loops, rec: () => rec, plant, clearAll, lead: () => lead, other: () => other };
 </script>
 </body>
 </html>

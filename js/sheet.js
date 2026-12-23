@@ -1,6 +1,7 @@
 // Panels made of ordinary HTML that hands can work as well as a mouse or finger can: pinch a button to press it,
 // pinch a slider and move to drag it, pinch empty space and move to scroll. Used by Settings and the tutorial list.
 import { phone } from "./phone.js";
+import { tipsOn, setTips } from "./palette.js";
 const CONTROLS = "button, a[href], input[type=range], input[type=checkbox], summary";
 const shown = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled; };
 
@@ -45,17 +46,18 @@ export function stepper(select) {
   select.after(box); show(); (stepper.all ||= []).push(show); return box;
 }
 
-const PAGES = [["index.html", "Melody"], ["strings.html", "Strings"], ["drums.html", "Drums"], ["control.html", "Control"]];
+const PAGES = [["index.html", "Melody"], ["strings.html", "Strings"], ["drums.html", "Drums"], ["conductor.html", "Conductor"], ["control.html", "Control"]];
 /** The Settings panel: the page's `.dock` moved inside the view, under a heading with the other instruments and the tutorial. */
 export function makeSettings({ stage, page, aims, live, tutorial }) {
   const dock = document.querySelector("main > .dock"), panel = document.createElement("div"); panel.className = "library sheet"; panel.hidden = true;
-  panel.innerHTML = `<div class="library-in"><header><h2>Settings</h2><nav class="tabs" aria-label="Pages"></nav><button class="btn" data-do="tutorial">Tutorial</button><button class="btn primary" data-do="close">Done</button></header></div>`;
+  panel.innerHTML = `<div class="library-in"><header><h2>Settings</h2><nav class="tabs" aria-label="Pages"></nav><button class="btn" data-do="tutorial">Tutorial</button><button class="btn" data-do="tips"></button><button class="btn primary" data-do="close">Done</button></header></div>`;
   const nav = panel.querySelector("nav"); for (const [href, name] of PAGES) { const a = document.createElement("a"); a.href = href; a.textContent = name; if (href === page) { a.className = "on"; a.setAttribute("aria-current", "page"); } nav.append(a); }
   // with the camera on, the next page starts it by itself, so you never have to go back to the mouse
   document.querySelectorAll("nav.tabs a").forEach(a => a.addEventListener("click", () => { if (live()) try { sessionStorage.setItem("airGo", "1"); } catch {} })); nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { if (live()) try { sessionStorage.setItem("airGo", "1"); } catch {} }));
   if (dock) panel.firstChild.append(dock); stage.append(panel); const reach = makeReach({ stage, panel, aims });
   for (const t of ["pointerdown", "pointermove", "dblclick"]) panel.addEventListener(t, e => e.stopPropagation());
   const open = (on = panel.hidden) => { panel.hidden = !on; if (on) { panel.querySelectorAll("select").forEach(stepper); panel.scrollTop = 0; } };
-  panel.addEventListener("click", e => { const d = e.target.dataset?.do; if (d === "close") open(false); if (d === "tutorial") { open(false); tutorial(); } });
+  const tipBtn = panel.querySelector("[data-do=tips]"), tipLabel = () => { tipBtn.textContent = `Tips: ${tipsOn() ? "on" : "off"}`; tipBtn.setAttribute("aria-pressed", tipsOn()); }; tipLabel();
+  panel.addEventListener("click", e => { const d = e.target.dataset?.do; if (d === "tips") { setTips(!tipsOn()); tipLabel(); } if (d === "close") open(false); if (d === "tutorial") { open(false); tutorial(); } });
   return { open, shown: () => !panel.hidden, press: reach.press, frame() { if (!panel.hidden) { panel.querySelectorAll("select").forEach(s => s.nextElementSibling?.classList.contains("stepper") || stepper(s)); stepper.all?.forEach(f => f()); } reach.frame(!panel.hidden); } };
 }

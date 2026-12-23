@@ -1,4 +1,4 @@
-// Shared in-view interface for the "Play the …" pages: the button bar and menus you can use by
+// Shared in-view interface for the "Play the …" pages: the button bar you can use by
 // pinch-and-hold (or mouse), full screen, status toasts, and undo history.
 
 import { T } from "./theme.js";
@@ -20,8 +20,6 @@ export const zoomFor = W => phone.on ? 1.08 : clamp(W / 1000, .7, 1.9);
 export const hitRect = (p, r, pad = 0) => !!p && p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
 /** The bar button at p. A hand reaching for the very top starts to leave the camera's view, so anywhere just below a button counts too. */
 export const barAt = (p, items) => phone.on ? phoneAt(p, items) : p && p.y < BAR + .035 ? items.find(b => !b.plain && p.x >= b.x0 - .004 && p.x <= b.x1 + .004) : null;
-/** The menu tile at p, or the nearest one when p is in the gap between two. */
-export const tileAt = (p, tiles) => { if (!p) return null; let best = null, d = .022; for (const t of tiles) { const k = Math.hypot(Math.max(t.x0 - p.x, 0, p.x - t.x1), Math.max(t.y0 - p.y, 0, p.y - t.y1)); if (k < d) { d = k; best = t; } } return best; };
 /**
  * Where each hand is pointing. Always drawn last, over menus and buttons, with a dark edge so it shows on anything.
  * The ring tightens as thumb and finger close and fills when they touch. charge(h) 0..1 closes a circle round a held
@@ -63,7 +61,9 @@ export function layoutBar(left, right = []) {
   for (const it of [...right].reverse()) { items.push({ ...it, x0: xr - it.w, y0, x1: xr, y1 }); xr -= it.w + .008; }
   return items;
 }
-export const fullscreenButton = () => ({ id: "fs", label: real() ? "Exit full screen" : "Full screen", w: .13 });
+export const fullscreenButton = () => ({ id: "fs", label: real() ? "Exit" : "Full screen", w: .095 });
+/** The buttons every page has at the right. */
+export const sideButtons = guide => [...(guide?.active() ? [{ id: "moves", label: "End lesson", w: .1, on: true }] : [{ id: "learn", label: "Tutorial", w: .076 }, { id: "set", label: "Settings", w: .078 }]), fullscreenButton()];
 
 /** aims: points (view fractions) of open hands / the mouse, used for hover highlights. */
 export function drawBar(g, items, aims, W, H) {
@@ -72,37 +72,13 @@ export function drawBar(g, items, aims, W, H) {
   g.font = `600 ${textSize(W, .0135, 11, 19)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   for (const it of items) {
     if (it.plain) { g.fillStyle = "rgba(255,255,255,.6)"; g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W); continue; }
-    const hot = aims.some(p => barAt(p, items) === it) || it.wanted;
+    if (phone.on) g.font = `600 ${it.tile ? 20 : textSize(W, .0135, 11, 19)}px system-ui`; const hot = aims.some(p => barAt(p, items) === it) || it.wanted;
     if (it.glow) { const k = .5 + .5 * Math.sin(performance.now() / 260); for (const [w, a] of [[14, .16], [7, .3]]) { g.beginPath(); g.roundRect(it.x0 * W, it.y0 * H, (it.x1 - it.x0) * W, (it.y1 - it.y0) * H, 10); g.strokeStyle = `rgba(${T.accentRGB},${a * (.4 + k)})`; g.lineWidth = w; g.stroke(); } }      // the button a lesson is talking about
     roundBox(g, it, W, H, it.tile ? 18 : phone.on ? 14 : 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
     g.fillStyle = hot || it.on ? T.accent : T.ink;
-    const what = it.tile && WHAT[it.id], y = (it.y0 + it.y1) / 2 * H;
-    g.fillText(it.label, (it.x0 + it.x1) / 2 * W, y + (what ? 10 : 0), (it.x1 - it.x0) * W * .9);
-    if (what) { const f = g.font; g.font = `500 15px system-ui`; g.fillStyle = `rgba(${T.inkRGB},.6)`; g.fillText(what, (it.x0 + it.x1) / 2 * W, y - 14, (it.x1 - it.x0) * W * .9); g.font = f; }
-  }
-  g.textAlign = "left"; g.textBaseline = "alphabetic";
-}
-
-/** Grid of menu tiles inside box { x0, x1, y0, y1 } (view fractions). */
-export function gridTiles(names, cols, box, gx = .015, gy = .025) {
-  if (phone.on) ({ cols, box, gx, gy } = phoneGrid(names.length, box));
-  const rows = Math.ceil(names.length / cols);
-  const w = (box.x1 - box.x0 - gx * (cols - 1)) / cols, h = (box.y1 - box.y0 - gy * (rows - 1)) / rows;
-  return names.map((name, i) => {
-    const c = i % cols, r = Math.floor(i / cols), x0 = box.x0 + c * (w + gx), y0 = box.y0 + r * (h + gy);
-    return { name, x0, y0, x1: x0 + w, y1: y0 + h };
-  });
-}
-/** Full-view menu overlay. drawTile(g, tile, { x, y, w, h, hot, cur }) draws a tile's contents. */
-export function drawMenu(g, tiles, aims, W, H, { title, titleY = .15, current, drawTile }) {
-  phone.menuAt = performance.now(); g.fillStyle = phone.on ? "rgba(14,14,17,.96)" : "rgba(14,14,17,.88)"; g.fillRect(0, BAR * H, W, H - BAR * H);
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = T.accent; g.font = `600 ${textSize(W, .02, 14, 30)}px system-ui`;
-  g.fillText(title, W / 2, phone.on ? BAR * H + 24 : titleY * H);
-  for (const t of tiles) {
-    const hot = aims.some(p => tileAt(p, tiles) === t), cur = t.name === current;
-    roundBox(g, t, W, H, 16, hot ? `rgba(${T.accentRGB},.14)` : "rgba(255,255,255,.04)", hot || cur ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.12)");
-    drawTile(g, t, { x: t.x0 * W, y: t.y0 * H, w: (t.x1 - t.x0) * W, h: (t.y1 - t.y0) * H, hot, cur });
+    const f = it.tile ? 20 : textSize(W, .0135, 11, 19), small = it.tile ? 16 : phone.on ? 14 : Math.round(clamp(W * .0135, 11, 19) * .74), mid = (it.x0 + it.x1) / 2 * W, w = (it.x1 - it.x0) * W, at = k => (it.y0 + (it.y1 - it.y0) * k) * H;
+    if (it.cap && (phone.on || H > 420)) { g.fillText(it.label, mid, at(it.tile ? .6 : .67), w * .88); g.fillStyle = "#a19ca9"; g.font = `550 ${small}px system-ui`; g.fillText(it.cap, mid, at(it.tile ? .32 : .27), w * .88); g.font = `600 ${f}px system-ui`; }
+    else g.fillText(it.label, mid, at(.5), w * .9);
   }
   g.textAlign = "left"; g.textBaseline = "alphabetic";
 }
@@ -136,26 +112,20 @@ export function makeHistory({ snapshot, apply, save, status, max = 80 }) {
 }
 
 // ---------- on a phone ----------
-// The bar keeps what you use most. Everything else a page puts in its bar goes behind Menu, as tiles big enough to pinch from
-// arm's length, so a page can add buttons without thinking about phones. Full screen is left out: it already is.
-const WHAT = { scale: "Scale", sound: "Plays like", down: "Octave down", up: "Octave up" }, STAY = new Set(["groove", "undo", "down", "up"]);      // STAY: worth pressing several times running
-/** A menu's tiles, below the bar and its title or settings row, in as many columns as are comfortable. */
-function phoneGrid(n, box) {
-  const tall = phone.tall, cols = tall ? (n > 12 ? 3 : 2) : n > 12 ? 5 : n > 9 ? 4 : 3, m = 10 / phone.W;
-  return { cols, gx: 8 / phone.W, gy: 8 / phone.H, box: { x0: m, x1: 1 - m, y0: Math.max(BAR + 46 / phone.H, box.under || 0), y1: 1 - 10 / phone.H } };
-}
+// The bar keeps the first quick settings. Everything else a page puts in its bar goes behind Menu, as tiles big enough to pinch
+// from arm's length, so a page can add buttons without thinking about phones. Full screen is left out: it already is.
+const STAY = new Set(["undo"]);                          // worth pressing several times running, so Menu stays open
 function phoneBar(all) {
-  const { W, H, tall } = phone, items = all.filter(i => !i.gap && !i.plain && i.id !== "fs"), first = items.findIndex(i => i.id === "prev"), editing = items.find(i => i.id === "mode" && i.on), lesson = phone.lesson();
-  let main = editing ? items.filter(i => i.id === "mode" || i.id === "undo") : first >= 0 ? items.slice(first, first + 3) : items.slice(0, 1); let rest = items.filter(i => !main.includes(i));
-  if (!tall && W > 620) { const extra = rest.filter(i => i.id !== "moves" && i.id !== "set").slice(0, W > 760 ? 2 : 1); main = [...main, ...extra]; rest = rest.filter(i => !extra.includes(i)); }      // sideways there's room for a couple more
+  const { W, H, tall } = phone, items = all.filter(i => !i.gap && !i.plain && i.id !== "fs"), editing = items.find(i => i.id === "mode" && i.on), wells = items.filter(i => i.well), lesson = phone.lesson();
+  const main = editing ? items.filter(i => i.id === "mode" || i.id === "undo") : [...wells, ...items.filter(i => !i.well && !["moves", "learn", "set"].includes(i.id))].slice(0, tall || W < 620 ? 2 : W < 760 ? 3 : 4), rest = items.filter(i => !main.includes(i));
   const more = { id: "more", label: phone.more ? "Close" : "Menu", on: phone.more }; phone.shown = new Set(main.map(i => i.id));
-  // widths by share, then stretched across a narrow view, or capped in a wide one with Menu at the far end
-  const m = 8 / W, gap = 6 / W, share = i => i.id === "prev" || i.id === "next" ? .62 : i.id === "more" || i.id === "undo" ? .95 : 1.75, row = [...main, more], room = 1 - 2 * m - gap * (row.length - 1), unit = Math.min(room / row.reduce((s, i) => s + share(i), 0), 104 / W);
-  const y0 = 7 / H, y1 = BAR - 5 / H, want = phone.wants?.[lesson], lit = rest.some(i => i.glow), hint = id => want === id || (id === "more" && !phone.more && (lit || (want && !phone.shown.has(want)))); let x = m;
+  // equal shares of a narrow view, or capped in a wide one with Menu at the far end
+  const m = 8 / W, gap = 6 / W, share = i => i.id === "more" || i.id === "undo" ? .72 : 1, row = [...main, more], room = 1 - 2 * m - gap * (row.length - 1), unit = Math.min(room / row.reduce((s, i) => s + share(i), 0), 168 / W);
+  const y0 = 7 / H, y1 = BAR - 5 / H, want = phone.wants?.[lesson], hint = id => want === id || (id === "more" && !phone.more && want && !phone.shown.has(want)); let x = m;
   const out = row.map(i => { const w = unit * share(i); if (i === more) x = 1 - m - w; const o = { ...i, x0: x, x1: x + w, y0, y1, wanted: hint(i.id) }; x += w + gap; return o; });
   if (phone.more) {
-    const range = all.find(i => i.id === "range")?.label, list = rest, cols = tall ? 2 : 3, rows = Math.ceil(list.length / cols), g = 10, top = BAR * H + 14, w = (W - 20 - g * (cols - 1)) / cols, h = Math.min(150, (H - top - 14 - g * (rows - 1)) / rows);
-    list.forEach((i, n) => { const X = 10 + n % cols * (w + g), Y = top + Math.floor(n / cols) * (h + g); out.push({ ...i, label: range && (i.id === "up" || i.id === "down") ? `${i.label}  ${range}` : i.label, tile: true, x0: X / W, x1: (X + w) / W, y0: Y / H, y1: (Y + h) / H, wanted: hint(i.id) }); });
+    const n = rest.length, cols = tall ? 2 : n > 6 ? 4 : 3, rows = Math.ceil(n / cols), g = 10, top = BAR * H + 14, w = (W - 20 - g * (cols - 1)) / cols, h = Math.min(150, (H - top - 14 - g * (rows - 1)) / rows);
+    rest.forEach((i, k) => { const X = 10 + k % cols * (w + g), Y = top + Math.floor(k / cols) * (h + g); out.push({ ...i, tile: true, x0: X / W, x1: (X + w) / W, y0: Y / H, y1: (Y + h) / H, wanted: hint(i.id) }); });
   }
   return out;
 }
@@ -167,12 +137,6 @@ export function phonePress(b) {
   if (!b) { const was = phone.more; phone.more = false; return was; }
   if (b.id === "more") { phone.more = !phone.more; return true; }
   if (!STAY.has(b.id)) phone.more = false; return false;
-}
-/** On a phone, spreads a row of { x0, x1, y0, y1 } boxes over the full width, in two rows if it's narrow. Elsewhere, leaves them be. */
-export function fitRow(list) {
-  if (!phone.on || !list.length) return list; const { W, H } = phone, rows = phone.tall ? 2 : 1, h = 48, all = list.reduce((s, i) => s + i.x1 - i.x0, 0), out = [[]]; let run = 0;
-  for (const i of list) { if (rows > 1 && out.length < rows && run > all * .5) out.push([]); out[out.length - 1].push(i); run += i.x1 - i.x0; }
-  return out.flatMap((r, n) => { const sum = r.reduce((s, i) => s + Math.max(.06, i.x1 - i.x0), 0), room = W - 20 - 8 * (r.length - 1); let x = 10; return r.map(i => { const w = Math.max(.06, i.x1 - i.x0) / sum * room, o = { ...i, x0: x / W, x1: (x + w) / W, y0: BAR + (8 + n * (h + 8)) / H, y1: BAR + (8 + n * (h + 8) + h) / H }; x += w + 8; return o; }); });
 }
 /** A message on a dark background, wrapped to fit. y: its top edge, but never lower than just above the meters. */
 export function pill(g, text, W, y, bad = false) {

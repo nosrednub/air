@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Air · Conductor</title>
+<meta name="description" content="Conduct an orchestra with your hands and a webcam. It follows your beat, your loudness and your cues.">
+<meta property="og:title" content="Air"><meta property="og:description" content="A synth, guitar strings, a drum kit and an orchestra you play in the air with your hands and a webcam."><meta property="og:type" content="website">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="index.html">Air</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html">Strings</a><a href="drums.html">Drums</a><a href="conductor.html" class="on" aria-current="page">Conductor</a><a href="control.html">Control</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
+  </header>
+  <main>
+    <h1 class="sr">Conduct the orchestra</h1>
+    <div class="stageWrap" id="stageWrap">
+      <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+    </div>
+    <div class="dock">
+      <section><h3>Music</h3><span class="cap">Piece</span><div class="seg" id="pieces" role="group" aria-label="Piece"></div><button id="balanceBtn" class="btn">Even out the sections</button></section>
+      <section><h3>Conducting</h3><span class="cap">Beat with your</span><div class="seg" id="sides" role="group" aria-label="Beat with"></div><span class="cap">When you stop beating</span><div class="seg" id="stops" role="group" aria-label="When you stop beating"></div></section>
+      <section><h3>Sound</h3><label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"><label for="verb">Hall</label><input id="verb" type="range" min="0" max="1" step="0.01" value="0.45"></section>
+      <section><h3>Camera</h3>
+        <div id="latency" class="help"></div>
+        <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="beat time for ten seconds"><button id="recBtn" class="btn">Record 10 seconds</button></details>
+      </section>
+    </div>
+    <p id="status" class="sr" role="status"></p>
+  </main>
+</div>
+
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.querySelector("main"); s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
+<script type="module" src="js/conductor.js"></script>
+</body>
+</html>

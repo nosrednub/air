@@ -15,10 +15,10 @@ input, select { font-size: 16px; }                                   /* any smal
 .stageWrap.learning .stage > video { height: calc(100% + var(--t)); }
 .stage::after { display: none; }
 
-/* start screen, with the three instruments along the top */
+/* start screen, with the instruments along the top */
 .top { display: none; }
 body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index: 10; top: calc(var(--t) + 10px); left: calc(var(--l) + 14px); right: calc(var(--r) + 14px); margin: 0; }
-.top .brand, .top .row { display: none; } .tabs { display: flex; } .tabs a { flex: 1; text-align: center; padding: 12px 0; font-size: 17px; }
+.top .brand, .top .row { display: none; } .tabs { display: flex; } .tabs a { flex: 1 1 auto; text-align: center; padding: 12px 2px; font-size: 15.5px; }
 .welcome { inset: calc(-1 * var(--t)) calc(-1 * var(--r)) calc(-1 * var(--b)) calc(-1 * var(--l)); padding: calc(var(--t) + 70px) calc(var(--r) + 14px) calc(var(--b) + 10px) calc(var(--l) + 14px); overflow-y: auto; background: #0f1017; }
 .welcome-in { padding: 0; width: 100%; } .welcome h2 { font-size: 25px; line-height: 1.15; margin-bottom: 14px; }
 .moves { flex-wrap: wrap; gap: 8px 10px; margin-bottom: 14px; } .welcome .move { width: calc(50% - 5px); font-size: 16px; gap: 2px; } .welcome .move canvas { height: clamp(56px, 13vh, 120px); }
@@ -34,13 +34,13 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
 .coach-go { grid-area: go; grid-auto-flow: column; gap: 8px; } .coach-go .btn { min-height: 40px; padding: 0 14px; font-size: 15px; }
 
 /* every lesson, as big tiles */
-.library { inset: 0; background: #0f1017; box-shadow: 0 0 0 100px #0f1017; touch-action: pan-y; overscroll-behavior: contain; } .library-in { padding: 14px 14px 30px; } .library header { gap: 10px; } .library h2 { font-size: 24px; } .library header p { flex: 1 0 100%; order: 5; font-size: 16px; }
+.library { inset: 0; background: #0f1017; box-shadow: 0 0 0 100px #0f1017; touch-action: pan-y; overscroll-behavior: contain; } .library-in { padding: 14px 14px 30px; } .learning .library { box-shadow: none; } .library header { gap: 10px; } .library h2 { font-size: 24px; } .library header p { flex: 1 0 100%; order: 5; font-size: 16px; }
 .library header h2 { flex: 1; } .library header .btn { min-height: 46px; padding: 0 18px; }
 .lib-grid { display: block; } .lib-grid section { margin-bottom: 16px; } .lib-grid h3 { font-size: 16px; } .library .move { width: calc(50% - 5px); font-size: 17px; padding: 8px 8px 12px; } .library .move canvas { height: 84px; }
 
 /* settings: the same panel as on a computer, in one column upright and two sideways */
 .no-midi .tabs a[href="control.html"] { display: none; }
-.sheet header { margin: -14px -14px 0; padding: 14px 14px 10px; background: #0f1017; display: flex; flex-wrap: wrap; align-items: center; } .sheet header .tabs { flex: 1 0 100%; order: 5; } .sheet header .tabs a { padding: 11px 0; font-size: 16px; } .sheet header [data-do=close] { min-width: 92px; }
+.sheet header { margin: -14px -14px 0; padding: 14px 14px 10px; background: #0f1017; display: flex; flex-wrap: wrap; align-items: center; } .sheet header .tabs { flex: 1 0 100%; order: 5; } .sheet header .tabs a { padding: 11px 2px; font-size: 15px; } .sheet header [data-do=tips] { display: none; } .sheet header [data-do=close] { min-width: 92px; }
 .sheet .dock { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; } .sheet section { padding: 12px 14px 16px; min-width: 0; } .sheet section.wide { grid-column: auto; }
 .sheet .seg { display: flex; flex-wrap: wrap; justify-self: stretch; border-radius: 26px; } .sheet .seg .btn { flex: 1 1 auto; padding: 0 12px; } .stepper b { font-size: 16px; } .pick { grid-template-columns: 66px minmax(0, 1fr); }
 .sheet .rec > summary { margin: 0; padding: 12px 0; } .sheet .help { font-size: 15px; line-height: 1.35; }
@@ -54,7 +54,7 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
   .coach canvas { width: 100%; height: 100%; max-height: 110px; min-height: 0; } .coach b { font-size: 20px; } .coach p, .coach em { font-size: 16px; }
   .coach-go { grid-template-columns: 1fr 1fr; } .coach-go .btn { padding: 0 6px; font-size: 14px; }
   .welcome { padding-top: calc(var(--t) + 64px); } .welcome h2 { font-size: 21px; margin-bottom: 6px; } .moves { gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; } .welcome .move { width: 23%; font-size: 14px; } .welcome .move canvas { height: clamp(40px, 20vh, 90px); } .prop { margin-bottom: 8px; font-size: 15px; max-width: none; } .welcome-note { margin-top: 6px; }
-  .btn.big, .welcome-go .btn:not(.big) { min-height: 50px; } .tabs a { padding: 9px 0; } body:has(.welcome:not([hidden])) .top { top: calc(var(--t) + 6px); }
+  .btn.big, .welcome-go .btn:not(.big) { min-height: 50px; } .tabs a { padding: 9px 2px; } body:has(.welcome:not([hidden])) .top { top: calc(var(--t) + 6px); }
   .library .move { width: calc(25% - 8px); font-size: 16px; } .library header p { flex: 1; order: 0; } .library header h2 { flex: none; }
   .sheet .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sheet section.wide { grid-column: 1 / -1; } .sheet header .tabs { flex: 1; order: 0; } .stepper b { font-size: 14px; }
 }
