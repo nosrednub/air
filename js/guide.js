@@ -22,59 +22,102 @@ export function drawGhost(g, x, y, size, pose, rgb, alpha = 1) {
 export const wave = (t, sec = 2) => .5 - .5 * Math.cos(t / sec * Math.PI * 2);        // 0 → 1 → 0, smoothly
 export const hold = (t, sec = 2.4) => { const u = (t / sec) % 1; return clamp(Math.min((u - .2) * 7, (.85 - u) * 7), 0, 1); };   // off, on for a while, off
 
-/**
- * o: { page, title, moves: [{ name, demo }], steps: [{ title, text, demo(t) → [pose…], done() }], start(), live(), seen() }
- * demo returns poses with x, y (0..1 of the demo box) and optional size.
- */
-export function makeGuide({ page, title, moves, steps, start, live, seen, onEnd }) {
-  const stage = document.getElementById("stage"), KEY = `guide-${page}`;
-  const el = document.createElement("div"); el.className = "welcome";
-  el.innerHTML = `<div class="welcome-in"><h2></h2><div class="moves"></div><div class="welcome-go"><button class="btn primary big" id="bigStart">Start camera</button><button class="btn" id="noCam">Use the mouse instead</button></div><p class="welcome-note" role="status">Your picture stays on this device. Nothing is recorded or sent.</p></div>`;
-  el.querySelector("h2").textContent = title;
-  const cards = moves.map(m => { const d = document.createElement("div"), c = document.createElement("canvas"), s = document.createElement("span"); s.textContent = m.name; d.append(c, s); el.querySelector(".moves").append(d); return { c, demo: m.demo }; });
-  const coach = document.createElement("div"); coach.className = "coach"; coach.hidden = true;
-  coach.innerHTML = `<canvas></canvas><div class="coach-text"><b></b><p></p><div class="dots" aria-hidden="true"></div></div><div class="coach-go"><button class="btn preset" data-go="next">Skip step</button><button class="btn preset" data-go="end">End guide</button></div>`;
-  coach.setAttribute("role", "status"); stage.append(el); document.getElementById("stageWrap").append(coach);
-  for (const box of [el, coach]) for (const t of ["pointerdown", "pointermove", "dblclick"]) box.addEventListener(t, e => e.stopPropagation());
-  const note = el.querySelector(".welcome-note"), big = el.querySelector("#bigStart"), headStart = document.getElementById("startBtn");
-  big.addEventListener("click", start); el.querySelector("#noCam").addEventListener("click", () => { show(false); stage.focus?.(); });
-  const show = on => { el.hidden = !on; headStart.hidden = on || live(); };
+// ---------- noticing that someone has done something ----------
+/** Counts separate goes at a move: on() must become true after off() has been. A move already under way doesn't count. */
+export const reps = (n, on, off = () => !on()) => { let armed = false, c = 0; return { n, reset() { armed = false; c = 0; }, tick() { if (!armed) { if (off()) armed = true; } else if (on()) { armed = false; c++; } return c; } }; };
+/** Counts different things: pick() returns the current one, or null. */
+export const collect = (n, pick) => { let seen = new Set(); return { n, reset() { seen.clear(); }, tick() { const v = pick(); if (v != null) seen.add(v); return seen.size; } }; };
+/** Fills up over a number of seconds while cond() holds. */
+export const keep = (sec, cond) => { let got = 0, last = 0; return { n: 1, smooth: true, reset() { got = last = 0; }, tick(now) { const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now; got = Math.max(0, got + (cond() ? dt : -dt * .5)); return Math.min(1, got / sec); } }; };
+/** Counts a number that only goes up, from where it was when the lesson began. */
+export const more = (n, value) => { let from = 0; return { n, reset() { from = value(); }, tick: () => value() - from }; };
+/** Puts what the camera sees of a pinch into words. */
+export const pinchSays = (h, what = "Now let go.") => !h ? "Show me your hand." : h.pinched ? (h.open < .35 ? "Keep your other three fingers up." : what) : h.open < .35 ? "Open your hand first." : h.gap < .55 ? "Nearly touching." : "Bring your thumb and index finger together.";
 
-  show(true);
-  let at = -1, since = 0, wonAt = 0, lost = 0;
-  function go(i) {
-    at = i; since = performance.now(); wonAt = 0;
-    if (i < 0 || i >= steps.length) { coach.hidden = true; at = -1; try { localStorage.setItem(KEY, "done"); } catch {} onEnd?.(); return; }
-    coach.hidden = false; coach.classList.remove("won"); steps[i].begin?.();
-    coach.querySelector("b").textContent = steps[i].title; coach.querySelector("p").textContent = steps[i].text;
-    coach.querySelector(".dots").innerHTML = steps.map((_, k) => `<i class="${k < i ? "past" : k === i ? "now" : ""}"></i>`).join("");
+/**
+ * o: { page, title, moves: [lesson ids shown on the start screen], start(), live(), seen(), aims() (hands, to point at the library), onEnd(),
+ *      lessons: [{ id, group, name, title, text, demo(t), goal, says(), tip, begin() }] }
+ * demo returns poses with x, y (0..1 of the demo box) and optional size. goal is one of the counters above.
+ */
+export function makeGuide({ page, title, moves, lessons, start, live, seen, aims = () => [], onEnd, onBegin }) {
+  const KEY = `learned-${page}`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
+  let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { learned = new Set(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch {} };
+  const node = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; };
+  const card = l => { const b = node("move", "<canvas></canvas><span></span>"); b.querySelector("span").textContent = l.name; return b; };
+
+  const el = node("welcome", `<div class="welcome-in"><h2></h2><div class="moves"></div><div class="welcome-go"><button class="btn primary big" id="bigStart">Start camera</button><button class="btn" id="noCam">Use the mouse instead</button></div><p class="welcome-note" role="status"></p></div>`);
+  el.querySelector("h2").textContent = title;
+  const intro = moves.map(id => { const l = lessons.find(l => l.id === id), c = card(l); el.querySelector(".moves").append(c); return { c: c.firstChild, demo: l.demo }; });
+
+  // the coach: one lesson at a time, watching for you to do it
+  const coach = node("coach", `<canvas></canvas><div class="coach-text"><small></small><b></b><p></p><div class="count"></div><em></em></div><div class="coach-go"><button class="btn small" data-go="next">Skip</button><button class="btn small" data-go="end">Finish later</button></div>`); coach.hidden = true;
+  // the library: every move, with a tick on the ones you know
+  const lib = node("library", `<div class="library-in"><header><h2>Moves</h2><p></p><button class="btn primary" data-go="all"></button><button class="btn" data-go="close">Close</button></header><div class="lib-grid"></div></div>`); lib.hidden = true;
+  const cards = lessons.map((l, i) => { const b = document.createElement("button"); b.className = "move"; b.append(...card(l).childNodes); b.addEventListener("click", () => { open(false); if (live()) go(i, true); else { show(true); } }); return { b, c: b.firstChild, demo: l.demo, id: l.id }; });
+  let grid = null, last = ""; cards.forEach((c, i) => { if (lessons[i].group !== last) { last = lessons[i].group; const s = document.createElement("section"), h = document.createElement("h3"); h.textContent = last; grid = document.createElement("div"); s.append(h, grid); lib.querySelector(".lib-grid").append(s); } grid.append(c.b); });
+  const dots = [0, 1].map(() => { const d = node("cursor", ""); d.hidden = true; return d; });
+  stage.append(el, lib, ...dots); wrap.append(coach);
+  const buttonAt = (x, y) => { const r = stage.getBoundingClientRect(); return document.elementsFromPoint(r.left + x * r.width, r.top + y * r.height).find(n => lib.contains(n) && n.closest("button"))?.closest("button"); };
+  /** Shows where each hand points in the library, and scrolls it when one reaches the top or bottom edge. */
+  function point() {
+    const list = lib.hidden ? [] : aims().slice(0, 2), hot = new Set(); let push = 0;
+    dots.forEach((d, i) => { const h = list[i]; d.hidden = !h; if (!h) return; d.style.left = h.aim.x * 100 + "%"; d.style.top = h.aim.y * 100 + "%"; d.classList.toggle("down", h.pinched); if (!h.pinched) push = h.aim.y > .9 ? 1 : h.aim.y < .1 ? -1 : push; const b = buttonAt(h.aim.x, h.aim.y); if (b) hot.add(b); });
+    if (!lib.hidden) { if (push) lib.scrollTop += push * 6; lib.querySelectorAll("button").forEach(b => b.classList.toggle("hot", hot.has(b))); }
   }
-  coach.addEventListener("click", e => { const g = e.target.dataset.go; if (g === "next") go(at + 1); if (g === "end") go(-1); });
+  for (const box of [el, lib, coach]) for (const t of ["pointerdown", "pointermove", "dblclick"]) box.addEventListener(t, e => e.stopPropagation());
+  const $ = (r, q) => r.querySelector(q), note = $(el, ".welcome-note"), big = $(el, "#bigStart"), head = document.getElementById("startBtn"), PRIVATE = "Your picture stays on this device. Nothing is recorded or sent.";
+  note.textContent = PRIVATE; big.addEventListener("click", start); $(el, "#noCam").addEventListener("click", () => show(false));
+  const show = on => { el.hidden = !on; head.hidden = on || live(); };
+  const nextNew = from => { for (let k = 0; k < lessons.length; k++) { const i = (from + k) % lessons.length; if (!learned.has(lessons[i].id)) return i; } return -1; };
+  function open(on = lib.hidden) {
+    if (on) go(-1); lib.hidden = !on; if (!on) return;
+    cards.forEach(c => c.b.classList.toggle("known", learned.has(c.id))); const left = lessons.length - learned.size;
+    $(lib, "p").textContent = left ? `${learned.size} of ${lessons.length} learned. Pick one to practise.` : "You know them all. Pick one to practise.";
+    const b = $(lib, "[data-go=all]"); b.textContent = !learned.size ? "Teach me" : left ? "Continue learning" : "Start again";
+  }
+  lib.addEventListener("click", e => { const g = e.target.dataset?.go; if (g === "close") open(false); if (g === "all") { if (learned.size === lessons.length) { learned.clear(); save(); } open(false); if (live()) go(nextNew(0)); else show(true); } });
+
+  let at = -1, solo = false, since = 0, wonAt = 0, away = 0, got = 0, stalled = 0;
+  function go(i, one = false) {
+    const was = at; at = i; solo = one; since = stalled = performance.now(); wonAt = 0; got = -1; wrap.classList.toggle("learning", i >= 0);
+    if (i < 0) { coach.hidden = true; if (was >= 0) onEnd?.(); return; }
+    const l = lessons[i]; coach.hidden = false; coach.classList.remove("won"); onBegin?.(l); l.begin?.(); l.goal.reset();
+    $(coach, "small").textContent = one ? "Practice" : `${l.group}, ${i + 1} of ${lessons.length}`; $(coach, "b").textContent = l.title; $(coach, "p").textContent = l.text; $(coach, "em").textContent = "";
+    $(coach, ".count").innerHTML = l.goal.smooth ? "<u><i></i></u>" : "<i></i>".repeat(l.goal.n); $(coach, "[data-go=end]").textContent = one ? "Done" : "Finish later";
+  }
+  function advance() { const n = nextNew(at + 1); if (solo || n < 0) { const all = !solo && learned.size === lessons.length; go(-1); if (all) open(true); } else go(n); }
+  coach.addEventListener("click", e => { const g = e.target.dataset.go; if (g === "end") go(-1); if (g === "next") { const i = at + 1; if (solo || i >= lessons.length) go(-1); else go(i); } });
+
   const paint = (c, demo, t, zoom = 1) => {
-    const W = c.clientWidth, H = c.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
+    const W = c.clientWidth, H = c.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
     const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = "round";
-    demo(t).forEach((p, i) => { const rgb = p.rgb || rgbOf(hue(i ? 3 : 1)), s = H * (p.size || .3) * zoom; p.under?.(g, W, H, rgb); drawGhost(g, p.x * W, p.y * H, s, p, rgb, p.alpha ?? 1); });
+    demo(t).forEach(p => { const rgb = p.rgb || rgbOf(hue(p.left ? 3 : 1)), s = H * (p.size || .3) * zoom; p.under?.(g, W, H, rgb); drawGhost(g, p.x * W, p.y * H, s, p, rgb, p.alpha ?? 1); });
   };
   return {
-    /** Called by the session as the camera starts. state: "idle" | "ask" | "load" | "live" | "error" */
+    /** Called by the session as the camera starts. s: "idle" | "ask" | "load" | "live" | "error" */
     state(s, message) {
-      big.disabled = s === "ask" || s === "load";
-      big.textContent = s === "ask" || s === "load" ? "Starting…" : s === "error" ? "Try again" : "Start camera";
-      el.classList.toggle("err", s === "error");
-      note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : "Your picture stays on this device. Nothing is recorded or sent.";
-      if (s === "live") { show(false); let done; try { done = localStorage.getItem(KEY); } catch {} if (!done && at < 0) go(0); } else { show(true); if (s === "idle") { coach.hidden = true; at = -1; } }
+      const busy = s === "ask" || s === "load"; big.disabled = busy; big.textContent = busy ? "Starting…" : s === "error" ? "Try again" : "Start camera"; el.classList.toggle("err", s === "error");
+      note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : PRIVATE;
+      document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); if (at < 0 && !learned.size) go(0); } else { show(true); open(false); if (s === "idle") go(-1); }
     },
-    active: () => at >= 0, toggle() { if (at >= 0) go(-1); else if (live()) go(0); else show(true); }, step: () => at, skip: () => go(at + 1),
-    welcome: () => !el.hidden,
+    active: () => at >= 0, lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden, go, forget() { learned.clear(); save(); },
+    toggle() { if (at >= 0) go(-1); else open(); }, escape() { if (!lib.hidden) open(false); else if (at >= 0) go(-1); },
+    /** The library is a page of real buttons; this lets a pinching hand press them. x, y: 0..1 of the view. */
+    press(x, y) { if (lib.hidden) return false; buttonAt(x, y)?.click(); return true; },
     frame(now) {
-      if (!el.hidden) for (const c of cards) paint(c.c, c.demo, now / 1000);
-      if (at < 0) { if (live() && !seen()) lost ||= now; else lost = 0; return; }
-      const s = steps[at], t = now - since; paint(coach.querySelector("canvas"), s.demo, t / 1000, 1.12);
-      if (!wonAt && t > 900 && s.done()) { wonAt = now; coach.classList.add("won"); coach.querySelector("b").textContent = s.won || "That's it."; }
-      if (wonAt && now - wonAt > (s.linger || 1300)) go(at + 1);
+      if (!el.hidden) for (const c of intro) paint(c.c, c.demo, now / 1000);
+      if (!lib.hidden) { const top = stage.getBoundingClientRect(); for (const c of cards) { const r = c.c.getBoundingClientRect(); if (r.bottom > top.top && r.top < top.bottom) paint(c.c, c.demo, now / 1000); } }
+      point(); if (live() && !seen()) away ||= now; else away = 0;
+      if (at < 0) return;
+      const l = lessons[at], t = now - since; paint(coach.firstChild, l.demo, t / 1000, 1.05);
+      if (wonAt) { if (now - wonAt > (l.linger || 1500)) advance(); return; }
+      const c = Math.min(l.goal.n, l.goal.tick(now)); if (c !== got) { if (c > got && !l.goal.smooth) stalled = now; got = c; if (l.goal.smooth) $(coach, ".count i").style.width = c * 100 + "%"; else coach.querySelectorAll(".count i").forEach((d, k) => d.classList.toggle("got", k < c)); }
+      if (c >= l.goal.n && t > 600) { wonAt = now; learned.add(l.id); save(); coach.classList.add("won"); $(coach, "b").textContent = l.won || ["Got it.", "Nice.", "That's the move.", "You have it."][at % 4]; $(coach, "em").textContent = ""; return; }
+      const say = away ? "I can't see a hand. Hold it up, palm to the camera, about an arm's length away." : now - stalled > 12000 && l.tip && Math.floor(now / 4000) % 2 ? l.tip : l.says?.() || ""; if ($(coach, "em").textContent !== say) $(coach, "em").textContent = say;
     },
-    /** In-view reminder once no hand has been visible for a few seconds. */
-    nudge: now => lost && now - lost > 4000,
+    /** True once no hand has been visible for a few seconds, outside a lesson. */
+    nudge: now => at < 0 && lib.hidden && away && now - away > 4000,
   };
 }
 export function drawNudge(g, W, H) {

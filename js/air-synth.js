@@ -57,13 +57,28 @@ export class AirSynth {
   setEcho(v) { this.echo.gain.setTargetAtTime(v, this.ctx.currentTime, .06); }
   /** notes: [{ hz, level }] melody first. level 0..1. glide: seconds for pitch to settle. */
   play(notes, bright, glide, twist = 0) { const m = Math.pow(2, this.patch.octave || 0); this.voices.forEach((v, i) => v.set(notes[i] ? { hz: notes[i].hz * m, level: notes[i].level } : { level: 0 }, bright, glide, twist)); }
-  /** Leaves a note sounding on its own, in the current instrument, until the returned stop() is called. */
+  /** Leaves a note sounding on its own, in the current instrument. Returns { tune(hz), stop() }. */
   plant(hz, bright) {
-    const patch = this.patch, hz1 = hz * Math.pow(2, patch.octave || 0);
-    if (patch.struck) { const ring = () => this.strike(hz, .5, bright, 0, patch); ring(); const id = setInterval(ring, 1700); return () => clearInterval(id); }
-    const v = new Voice(this.ctx, { ...patch, attack: Math.max(.12, patch.attack), release: .6 }, this.mix, this.noiseBuffer, 1 + Math.floor(Math.random() * 3)); v.set({ hz: hz1, level: .5 }, bright * .7, .01);
-    const swell = setInterval(() => v.set({ hz: hz1, level: .42 + .1 * Math.sin(performance.now() / 1900 + hz) }, bright * .7, .05), 200);
-    return () => { clearInterval(swell); v.stop(1); };
+    const patch = this.patch, oct = Math.pow(2, patch.octave || 0);
+    if (patch.struck) { let last = 0; const ring = () => { last = performance.now(); this.strike(hz, .5, bright, 0, patch); }; ring(); const id = setInterval(ring, 1700); return { tune: f => { const moved = Math.abs(Math.log2(f / hz)) > .02; hz = f; if (moved && performance.now() - last > 90) ring(); }, stop: () => clearInterval(id) }; }
+    const v = new Voice(this.ctx, { ...patch, attack: Math.max(.12, patch.attack), release: .6 }, this.mix, this.noiseBuffer, 1 + Math.floor(Math.random() * 3)); v.set({ hz: hz * oct, level: .5 }, bright * .7, .01);
+    const swell = setInterval(() => v.set({ hz: hz * oct, level: .42 + .1 * Math.sin(performance.now() / 1900 + hz) }, bright * .7, .05), 200);
+    return { tune: f => { hz = f; v.set({ hz: f * oct, level: .5 }, bright * .7, .02); }, stop: () => { clearInterval(swell); v.stop(1); } };
+  }
+  /** Replays a recorded phrase over and over. frames: [{ t, notes, bright, twist, hit }], seconds from the start. */
+  loop(frames, length) {
+    const patch = this.patch, count = patch.struck ? 0 : Math.max(1, ...frames.map(f => f.notes.filter(n => n.level > .01).length)), born = this.ctx.currentTime, oct = Math.pow(2, patch.octave || 0);
+    const voices = Array.from({ length: count }, (_, k) => new Voice(this.ctx, patch, this.mix, this.noiseBuffer, k)); let i = 0, base = born;
+    const id = setInterval(() => {
+      const now = this.ctx.currentTime;
+      for (;;) {
+        if (i >= frames.length) { i = 0; base += length; if (now - base > length) base = now; }
+        const f = frames[i]; if (base + f.t > now + .012) break; i++;
+        if (patch.struck) { if (f.hit) f.notes.forEach(n => { if (n.level > .06) this.strike(n.hz, n.level * .8, f.bright, 0, patch); }); }
+        else voices.forEach((v, k) => v.set(f.notes[k] ? { hz: f.notes[k].hz * oct, level: f.notes[k].level * .8 } : { level: 0 }, f.bright, .015, f.twist));
+      }
+    }, 12);
+    return { at: () => (this.ctx.currentTime - born) % length, stop: () => { clearInterval(id); voices.forEach(v => v.stop(.5)); } };
   }
   /** One bell: two-operator FM, whose overtones fade faster than its body, like struck glass. */
   strike(hz, level, bright, when = 0, patch = this.patch) {

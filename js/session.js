@@ -42,10 +42,10 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
   const fullscreen = () => { audio().catch(() => {}); toggleFullscreen(wrap, m => st.set(m, "err")); };
   $("startBtn").addEventListener("click", startCamera);
   $("stopBtn").addEventListener("click", stopCamera);
-  $("fsBtn").addEventListener("click", fullscreen);
+  $("fsBtn").addEventListener("click", fullscreen); $("movesBtn").addEventListener("click", () => session.guide?.toggle());
   addEventListener("keydown", e => {
     if (e.target.closest?.("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (e.key.toLowerCase() === "f") fullscreen();
+    if (e.key.toLowerCase() === "f") fullscreen(); if (e.key === "Escape") session.guide?.escape(); if (e.key.toLowerCase() === "m") session.guide?.toggle();
   });
   // a lost camera (unplugged, laptop asleep) shouldn't leave the page looking alive
   video.addEventListener("emptied", () => hands.clear());
@@ -60,7 +60,6 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     if (s.fps && s.fps < 25) notes.push(s.detect > 32 ? "This computer is busy. Closing other tabs and apps will help." : "Low frame rate. More light on your hands helps most.");
     if (aud > 80) notes.push("Your speakers add a long delay. Bluetooth does this; try wired or built-in sound.");
     el.innerHTML = `<b>${s.fps} fps</b> · camera and tracking ${cam} ms · sound output ${aud} ms${notes.length ? `<br>${notes.join(" ")}` : ""}`;
-    $("fsBtn").textContent = isFull() ? "Exit full screen" : "Full screen";
   }, 500);
 
   // ---- recorder: hand coordinates only, never video ----

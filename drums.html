@@ -10,71 +10,43 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html" class="on" aria-current="page">PLAY THE DRUMS</a></nav>
-  <header>
-    <div>
-      <h1>Play the drums.</h1>
-      <p class="sub">Hold a hand over a drum and flick down, as if tapping a table. The drum you're aiming at lights up. Harder is louder.</p>
-    </div>
-    <div class="row">
-      <button id="startBtn" class="btn primary">Start camera</button>
-      <button id="stopBtn" class="btn" hidden>Stop camera</button>
-      <button id="modeBtn" class="btn" title="E">Edit kit</button>
-      <button id="fsBtn" class="btn" title="F">Full screen</button>
-    </div>
+  <header class="top">
+    <a class="brand" href="index.html">Air Instruments</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html">Strings</a><a href="drums.html" class="on" aria-current="page">Drums</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Moves</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
-
-  <div class="grid">
-    <div class="card">
-      <div class="stageWrap" id="stageWrap">
-        <div class="stage" id="stage">
-          <video id="video" playsinline muted></video>
-          <canvas id="overlay"></canvas>
-        </div>
+  <main>
+    <h1 class="sr">Play the drums</h1>
+    <div class="stageWrap" id="stageWrap">
+      <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+    </div>
+    <div class="dock">
+      <div class="line">
+        <div class="field"><span>Kit</span><div class="seg" id="kits" role="group" aria-label="Kit"></div></div>
+        <div class="field"><span>Beat</span><div class="seg" id="grooves" role="group" aria-label="Backing beat"></div></div>
+        <div class="field"><label for="bpm">Tempo <b id="bpmV"></b></label><input id="bpm" type="range" min="60" max="160" step="1" value="96"></div>
+        <button id="modeBtn" class="btn small">Edit kit</button><button id="undoBtn" class="btn small">Undo</button><button id="resetBtn" class="btn small">Reset</button>
+        <details class="pop"><summary class="btn small">Sound</summary><div class="pop-in">
+          <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.85"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.16"><label for="sens">Hit sensitivity</label><input id="sens" type="range" min="0.6" max="1.8" step="0.05" value="1">
+          <div id="latency" class="help"></div>
+          <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="8 snare hits"><button id="recBtn" class="btn small">Record 10 seconds</button></details>
+        </div></details>
       </div>
-      <div id="status" role="status">Ready.</div>
     </div>
-
-    <div class="card">
-      <h2>How to play</h2>
-      <ul class="gest">
-        <li><b>Hit</b> Flick down from the wrist. You don't have to touch the drum, only aim at it.</li>
-        <li><b>Loudness</b> Follows how fast you flick.</li>
-        <li><b>Keys</b> U I O P for the back row, J K L ; for the front. Space is the kick.</li>
-        <li><b>Edit kit</b> Pinch a drum to move it. Pinch its rim dot to resize it: bigger is lower.</li>
-      </ul>
-      <h2>Play along</h2>
-      <div class="row" id="grooves"></div>
-      <label for="bpm">Tempo <span id="bpmV" class="mono"></span></label><input id="bpm" type="range" min="60" max="160" step="1" value="96">
-      <h2 class="gap">Kits</h2>
-      <div class="row" id="kits"></div>
-      <div class="row" style="margin-top:12px"><button id="undoBtn" class="btn preset">Undo</button><button id="resetBtn" class="btn preset">Reset kit</button></div>
-      <h2 class="gap">Sound</h2>
-      <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.85">
-      <label for="verb">Room</label><input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.16">
-      <label for="sens">Hit sensitivity</label><input id="sens" type="range" min="0.6" max="1.8" step="0.05" value="1">
-      <h2 class="gap">Response</h2>
-      <div id="latency" class="help">Start the camera to measure.</div>
-      <details>
-        <summary>Help tune the tracking</summary>
-        <p class="help">Records 10 seconds of hand positions (numbers only, never video) to a file on your computer.</p>
-        <label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="8 snare hits">
-        <button id="recBtn" class="btn preset">Record 10 seconds</button>
-      </details>
-    </div>
-  </div>
+    <p id="status" class="sr" role="status"></p>
+  </main>
 </div>
 
-<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.getElementById("status"); s.className = "err"; s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.querySelector("main"); s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
 <script type="module">
 import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
-import { makeGuide, drawNudge, wave, hold } from "./js/guide.js";
+import { makeGuide, drawNudge, wave, hold, collect, more, pinchSays } from "./js/guide.js";
 import { makeAudio } from "./js/audio.js";
 import { Stroke } from "./js/stroke.js";
 import { KITS, GROOVES, render } from "./js/drum-kit.js";
-import { BAR, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
+import { BAR, isFull, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage"), KIT_NAMES = Object.keys(KITS), GROOVE_NAMES = Object.keys(GROOVES);
@@ -87,13 +59,13 @@ const status = session.status, S = {};
 
 // ---------- kit ----------
 let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false, guide = null;
-const did = { hits: 0, top: 0, pads: new Set() };                    // what the player has tried, for the guide
+const did = { hits: 0, turns: 0, at: 0, power: 0, hand: null, times: [], beats: 0, kits: 0, moved: 0, sized: 0 };      // counters the lessons watch
 const snapshot = () => JSON.stringify({ kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
 const save = () => { try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
 const build = (name, places) => { kit = name; pads = places.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: d.r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
 function apply(json) { const o = JSON.parse(json || "null"); if (!KITS[o?.kit] || !o.pads) return false; build(o.kit, o.pads.filter(p => KITS[o.kit][p.i])); return true; }
 const history = makeHistory({ snapshot, apply, save, status });
-function loadKit(name, quiet) { if (!quiet) history.checkpoint(); build(name, KITS[name].map((d, i) => ({ i, x: d.x, y: d.y, r: d.r }))); save(); if (!quiet) status(`${name} kit.`, "ok"); }
+function loadKit(name, quiet) { if (!quiet) history.checkpoint(); build(name, KITS[name].map((d, i) => ({ i, x: d.x, y: d.y, r: d.r }))); save(); if (!quiet) did.kits++; if (!quiet) status(`${name} kit.`, "ok"); }
 const stepKit = d => loadKit(KIT_NAMES[(KIT_NAMES.indexOf(kit) + d + KIT_NAMES.length) % KIT_NAMES.length]);
 const squash = p => FLAT.has(p.voice) ? .42 : .56;                    // height ÷ width: cymbals look flatter
 const rim = p => ({ x: p.x + p.r, y: p.y });
@@ -129,8 +101,9 @@ function strike(d, power, when = 0, level = 1, pitch = 1) {
   if (d.choke) ringing.set(d.choke, g);
 }
 let hitCount = 0;
-function hit(pad, power, at) {
-  hitCount++; did.hits++; did.top = Math.max(did.top, power); did.pads.add(pad); strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
+function hit(pad, power, at, hand = null) {
+  const now = performance.now(); if (hand && did.hand && hand !== did.hand && now - did.at < 1500) did.turns++;
+  hitCount++; did.hits++; Object.assign(did, { at: now, power, hand, times: [...did.times.slice(-11), now] }); strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
   pad.hits.push({ t: performance.now(), p: power, x: at?.x ?? pad.x, y: at?.y ?? pad.y }); if (pad.hits.length > 6) pad.hits.shift();
 }
 
@@ -142,7 +115,7 @@ function grooveParts() {
   return Object.entries(g.parts).map(([v, steps]) => [{ voice: swap[v] || v, choke: /hat/.test(v) ? 2 : 0 }, steps]);
 }
 async function setGroove(name) {
-  groove = name; document.querySelectorAll("#grooves .btn").forEach(b => b.classList.toggle("on", b.dataset.name === name));
+  groove = name; if (name !== "Off") did.beats++; document.querySelectorAll("#grooves .btn").forEach(b => b.classList.toggle("on", b.dataset.name === name));
   clearInterval(ticker); ticker = null; if (name === "Off") return;
   $("bpm").value = GROOVES[name].bpm; read(); await ensureAudio(); if (groove !== name) return; loadSounds();
   stepN = 0; nextAt = A.ctx.currentTime + .15; clearInterval(ticker);
@@ -160,11 +133,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && tic
 // ---------- playing ----------
 function onMove(h) {
   h.stroke ||= new Stroke();
-  if (h.fresh || mode !== "play" || menuOpen || h.grab) return;
+  if (h.fresh || mode !== "play" || menuOpen || guide?.busy() || h.grab) return;
   const power = h.stroke.next(h.stickVel.x, h.stickVel.y, h.size, h.dt, h.t, S.sens); if (!power) return;
   // where the stroke is heading: it sounds before it lands
   const ahead = Math.min(.05, .4 * h.size / Math.max(.1, h.stickVel.y)), at = { x: h.stick.x + h.stickVel.x * ahead * .5, y: h.stick.y + Math.max(0, h.stickVel.y) * ahead / hands.ar() };
-  const pad = aimed(at); if (pad) hit(pad, power, at);
+  const pad = aimed(at); if (pad) hit(pad, power, at, h.id);
 }
 // ---------- editing ----------
 function target(p) {
@@ -176,22 +149,23 @@ function target(p) {
 }
 function take(h) { const t = target(h.aim); if (t) h.grab = { ...t, before: snapshot(), dx: t.pad.x - h.aim.x, dy: t.pad.y - h.aim.y, dr: t.pad.r - Math.abs(h.aim.x - t.pad.x) }; }
 function drag(h) { const g = h.grab; if (!g?.pad) return; if (g.kind === "move") { g.pad.x = clamp(h.aim.x + g.dx, .04, .96); g.pad.y = clamp(h.aim.y + g.dy, BAR + .05, .96); } else g.pad.r = clamp(Math.abs(h.aim.x - g.pad.x) + g.dr, .05, .17); }
-function drop(h) { const g = h.grab; h.grab = null; if (g?.pad) { if (snapshot() !== g.before) history.push(g.before); save(); if (g.kind === "size") hit(g.pad, .6); } }
+function drop(h) { const g = h.grab; h.grab = null; if (g?.pad) { if (snapshot() !== g.before) { history.push(g.before); g.kind === "size" ? did.sized++ : did.moved++; } save(); if (g.kind === "size") hit(g.pad, .6); } }
 function onPinch(h) { if (press(h.aim)) h.grab = { kind: "ui" }; else if (mode === "edit") take(h); }
 function onDrag(h) { if (mode === "edit") drag(h); }
 function onDrop(h) { if (h.grab?.kind === "ui") h.grab = null; else drop(h); }
 function onLost(h) { drop(h); }
 
-const bar = () => layoutBar([
+const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit kit" : "Done editing", w: .125, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "kits", label: kit, w: .16, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 },
   { id: "groove", label: groove === "Off" ? "Beat: off" : `Beat: ${groove}`, w: .15, on: groove !== "Off" },
-], [{ id: "guide", label: guide?.active() ? "End guide" : "Guide", w: .095, on: guide?.active() }, fullscreenButton()]);
+], [{ id: "moves", label: guide?.active() ? "End lesson" : "Moves", w: .1, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76 });
 function press(p) {
+  if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadKit(t.name); return true; }
   const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), guide: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
+  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -254,7 +228,7 @@ function draw(now) {
   else if (!menuOpen) { for (const h of all) { const p = aimed(h.stick); if (p) aims.set(p, 1); } if (mouse.aim) { const p = aimed(mouse.aim); if (p && mouse.aim.y > BAR) aims.set(p, .6); } }
   for (const p of [...pads].sort((a, b) => a.y - b.y)) drawPad(g, p, W, H, now, aims.get(p) || 0, editing, zoom);
   const pts = [...all, mouse].map(h => h.aim).filter(Boolean);
-  drawBar(g, bar(), pts, W, H);
+  if (bar().length) drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .022, 14, 34))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
   for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.aim.y < .13 ? { pinchRing: true, dots: [] } : { dots: [h.stick] });
@@ -266,21 +240,41 @@ read();
 try { if (!apply(localStorage.getItem("airDrums2"))) loadKit(KIT_NAMES[0], true); } catch { loadKit(KIT_NAMES[0], true); }
 document.querySelector('#grooves .btn').classList.add("on");
 
+const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
+const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });
+const pincher = () => hands.list().find(h => h.pinched) || hands.list()[0], pinchDemo = t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }];
+/** Lessons practise on your own setup, so it's put back afterwards. Undo returns what you made. */
+let before = null;
 const skin = xs => (g, W, H, rgb) => { for (const x of xs) { g.beginPath(); g.ellipse(W * x, H * .86, W * .2, H * .08, 0, 0, 7); g.strokeStyle = `rgba(${rgb},.7)`; g.lineWidth = 2; g.stroke(); } };
 const tap = (t, sec) => { const u = (t / sec) % 1; return u < .18 ? Math.pow(u / .18, 1.7) : u < .5 ? 1 - Math.pow((u - .18) / .32, .7) : 0; };
 const tapDemo = (sec, amp = .2) => t => { const k = tap(t, sec); return [{ x: .5, y: .5 + amp * (k - .4), size: .27, tilt: .1 + .25 * k, under: skin([.5]) }]; };
-const bothDemo = t => [0, 1].map(i => { const k = tap(t + i * .35, .7); return { x: .28 + .44 * i, y: .5 + .16 * (k - .4), size: .23, left: !i, under: i ? null : skin([.28, .72]) }; });
-guide = session.guide = makeGuide({ page: "drums", title: "Play a drum kit in the air", start: session.startCamera, live: session.live, seen: () => hands.list().length > 0,
-  moves: [{ name: "Aim at a drum and flick down", demo: tapDemo(1.3) }, { name: "Use both hands", demo: bothDemo }, { name: "Flick faster for louder", demo: tapDemo(.8, .32) }],
-  steps: [
-    { title: "Hold a hand over a drum", text: "The drum you're aiming at lights up. Move around and watch it follow you.", demo: t => [{ x: .3 + .4 * wave(t, 3), y: .48, size: .27, under: skin([.27, .73]) }], done: () => hands.list().some(h => aimed(h.stick)), linger: 2200 },
-    { title: "Flick down", text: "From the wrist, like tapping a table. Hit four times.", demo: tapDemo(1.1), begin() { did.hits = 0; }, done: () => did.hits > 3 },
-    { title: "Hit one hard", text: "A faster flick is louder.", demo: tapDemo(.8, .32), begin() { did.top = 0; }, done: () => did.top > .66, won: "Loud." },
-    { title: "Bring in the other hand", text: "Play at least four different drums.", demo: bothDemo, begin() { did.pads.clear(); }, done: () => did.pads.size > 3 },
-    { title: "Add a beat", text: "Pinch thumb and finger together on “Beat” at the top to play along with a groove. Pinch again for the next one.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => groove !== "Off", won: "You're ready. Have fun." },
+const bothDemo = sec => t => [0, 1].map(i => { const k = tap(t + i * sec / 2, sec); return { x: .28 + .44 * i, y: .5 + .16 * (k - .4), size: .23, left: !i, under: i ? null : skin([.28, .72]) }; });
+const act = (t, sec = 3) => { const u = (t / sec) % 1; return { pinch: u > .15 && u < .85 ? 1 : 0, k: clamp((u - .25) / .45, 0, 1) }; };
+const drumAt = (g, x, y, r, rgb) => { g.beginPath(); g.ellipse(x, y, r, r * .5, 0, 0, 7); g.fillStyle = `rgba(${rgb},.2)`; g.fill(); g.strokeStyle = `rgba(${rgb},.8)`; g.lineWidth = 2; g.stroke(); };
+const moveDemo = t => { const { pinch, k } = act(t), x = .3 + .3 * k; return [{ x, y: .6, size: .27, pinch, under(g, W, H, rgb) { const [X, Y] = spot(W, H, x, .6, .27); drumAt(g, X, Y, H * .22, rgb); } }]; };
+const sizeDemo = t => { const { pinch, k } = act(t), x = .5 + .14 * k; return [{ x, y: .6, size: .27, pinch, under(g, W, H, rgb) { const [X, Y] = spot(W, H, x, .6, .27), cx = W * .4; drumAt(g, cx, Y, X - cx, rgb); g.beginPath(); g.arc(X, Y, 5, 0, 7); g.fillStyle = `rgb(${rgb})`; g.fill(); } }]; };
+const aiming = say => () => !hands.list().length ? "Show me your hand." : !hands.list().some(h => aimed(h.stick)) ? "Move over a drum until it lights up." : say();
+const reachFor = (x0, x1, where, then) => () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x < x0 || h.aim.x > x1 ? where : pinchSays(h, then); };
+const needEdit = (kind, far, near) => () => { const h = pincher(); if (!h) return "Show me your hand."; const t = h.grab?.pad ? h.grab : target(h.aim); return t?.kind === kind ? pinchSays(h, near) : far; };
+const recent = ms => did.times.filter(t => performance.now() - t < ms).length;
+guide = session.guide = makeGuide({ page: "drums", title: "Play a drum kit in the air", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["hit", "loud", "hands", "move"],
+  onBegin(l) { menuOpen = false; const edits = l.group === "Edit the kit"; if (edits) before ||= snapshot(); const m = edits && l.id !== "edit" ? "edit" : "play"; if (mode !== m) setMode(m); },
+  onEnd() { if (mode === "edit") setMode("play"); if (before && before !== snapshot()) { history.checkpoint(); apply(before); save(); status("Your kit is back as it was. Undo keeps the practice one."); } before = null; },
+  lessons: [
+    L("Playing", "aim", "Aim", "Move over the drums", "The one you're aiming at lights up. Visit four.", collect(4, () => { const h = hands.list()[0]; return h ? aimed(h.stick) : null; }), t => [{ x: .3 + .4 * wave(t, 3), y: .48, size: .27, under: skin([.27, .73]) }], { says: () => hands.list().length ? "Keep going, to the next one." : "Show me your hand." }),
+    L("Playing", "hit", "Hit a drum", "Flick down", "From the wrist, like tapping a table. Hit four times.", more(4, () => did.hits), tapDemo(1.1), { says: aiming(() => "It's lit. Flick down."), tip: "Lift a little first, then a quick, short flick." }),
+    L("Playing", "loud", "Soft and loud", "Hit one softly, one hard", "A gentle tap is quiet. A fast flick is loud.", collect(2, () => did.at ? did.power > .66 ? "loud" : did.power < .45 ? "soft" : null : null), t => t % 3 < 1.4 ? tapDemo(1.4, .12)(t % 3) : tapDemo(.8, .34)(t % 3 - 1.4), { begin() { did.at = 0; }, says: aiming(() => !did.at ? "Start with a gentle one." : did.power > .66 ? "That was loud." : did.power < .45 ? "That was soft." : "In between. Go gentler, or faster.") }),
+    L("Playing", "hands", "Both hands", "Take turns, left and right", "Bring in your other hand and alternate. Six hits.", more(6, () => did.turns), bothDemo(.9), { says: () => hands.list().length < 2 ? "Bring your other hand into view." : "Left, right, left, right." }),
+    L("Playing", "roll", "Drum roll", "Fast as you can", "Both hands, quick little flicks. Eight hits in three seconds.", { n: 8, reset() { did.times = []; }, tick: () => recent(3000) }, bothDemo(.42), { says: aiming(() => recent(3000) > 4 ? "Faster!" : "Small, quick flicks.") }),
+    L("Your sound", "beat", "Play along", "Pinch “Beat” at the top", "Touch your thumb and finger together on it. Pinch again for the next beat. Try two.", more(2, () => did.beats), pinchDemo, { linger: 2600, says: reachFor(.38, .64, "Reach up to “Beat”.", "Let go, then pinch again.") }),
+    L("Your sound", "kits", "Change the kit", "Pinch an arrow at the top", "◀ and ▶ swap the whole kit. Do it twice.", more(2, () => did.kits), pinchDemo, { says: reachFor(.13, .44, "Reach up to the arrows.", "Let go, then pinch again.") }),
+    L("Edit the kit", "edit", "Edit mode", "Pinch “Edit kit”", "It's at the top left. In Edit mode your hands move drums instead of playing them.", { n: 1, reset() {}, tick: () => mode === "edit" ? 1 : 0 }, pinchDemo, { won: "You're in Edit mode.", says: reachFor(0, .18, "Reach for the top left corner.") }),
+    L("Edit the kit", "move", "Move a drum", "Pinch a drum and move it", "Pinch the middle of a drum, carry it somewhere better and let go. Do two.", more(2, () => did.moved), moveDemo, { says: needEdit("move", "Bring the ring over the middle of a drum.", "Carry it, then let go.") }),
+    L("Edit the kit", "size", "Resize a drum", "Pull the dot on its rim", "Out for a bigger, deeper drum. In for a smaller, higher one. Do two.", more(2, () => did.sized), sizeDemo, { says: needEdit("size", "Bring the ring to the dot on a drum's right edge.", "Pull, then let go to hear it.") }),
+    L("Edit the kit", "done", "Back to playing", "Pinch “Done editing”", "It's at the top left, where Edit was.", { n: 1, reset() {}, tick: () => mode === "play" ? 1 : 0 }, pinchDemo, { won: "You're ready. Have fun.", says: reachFor(0, .18, "Reach for the top left corner.") }),
   ] });
 requestAnimationFrame(frame);
-window.__air = { guide, hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
+window.__air = { guide, did, hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
 </script>
 </body>
 </html>

@@ -10,77 +10,39 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html" class="on" aria-current="page">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html">PLAY THE DRUMS</a></nav>
-  <header>
-    <div>
-      <h1>Play the strings.</h1>
-      <p class="sub">Sweep your index finger through a chord to strum it. Faster is louder. Switch to Edit to move, stretch or make strings.</p>
-    </div>
-    <div class="row">
-      <button id="startBtn" class="btn primary">Start camera</button>
-      <button id="stopBtn" class="btn" hidden>Stop camera</button>
-      <button id="modeBtn" class="btn" title="E">Edit strings</button>
-      <button id="fsBtn" class="btn" title="F">Full screen</button>
-    </div>
+  <header class="top">
+    <a class="brand" href="index.html">Air Instruments</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Moves</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
-
-  <div class="grid">
-    <div class="card">
-      <div class="stageWrap" id="stageWrap">
-        <div class="stage" id="stage">
-          <video id="video" playsinline muted></video>
-          <canvas id="overlay"></canvas>
-        </div>
-      </div>
-      <div id="status" role="status">Ready.</div>
+  <main>
+    <h1 class="sr">Play the strings</h1>
+    <div class="stageWrap" id="stageWrap">
+      <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
     </div>
-
-    <div class="card">
-      <h2>How to play</h2>
-      <ul class="gest">
-        <li><b>Strum</b> Sweep your index finger through a chord, up or down.</li>
-        <li><b>Buttons in the view</b> Pinch thumb and finger on them.</li>
-      </ul>
-      <h2>In Edit mode</h2>
-      <ul class="gest">
-        <li><b>Stretch</b> Pinch the end of a string and drag.</li>
-        <li><b>Move</b> Pinch the middle of a string, or a chord's name.</li>
-        <li><b>Make</b> Pinch in empty space and pull. One hand or two.</li>
-        <li><b>Delete</b> Drop it in the zone at the bottom.</li>
-        <li class="help">Strumming can't grab a string in Play mode, and a string can't sound by accident in Edit mode. Keys: E edit, F full screen, ⌘Z or Ctrl+Z undo.</li>
-      </ul>
-      <div class="row">
-        <button id="undoBtn" class="btn">Undo</button>
-        <button id="clearBtn" class="btn">Clear all</button>
+    <div class="dock">
+      <div class="line">
+        <div class="field grow"><span>Chords</span><div class="seg" id="presets" role="group" aria-label="Chord set"></div></div>
+        <button id="modeBtn" class="btn small">Edit strings</button><button id="undoBtn" class="btn small">Undo</button><button id="clearBtn" class="btn small">Clear</button>
+        <details class="pop"><summary class="btn small">Sound</summary><div class="pop-in">
+          <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25"><label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1"><label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1"><label class="check"><input type="checkbox" id="snap"> New strings snap to a note</label>
+          <div id="latency" class="help"></div>
+          <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="strum G ten times"><button id="recBtn" class="btn small">Record 10 seconds</button></details>
+        </div></details>
       </div>
-      <h2 class="gap">Chord sets</h2>
-      <div class="row" id="presets"></div>
-      <h2 class="gap">Sound</h2>
-      <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
-      <label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25">
-      <label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1">
-      <label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1">
-      <label class="check"><input type="checkbox" id="snap"> Snap new strings to the nearest note</label>
-      <h2 class="gap">Response</h2>
-      <div id="latency" class="help">Start the camera to measure.</div>
-      <details>
-        <summary>Help tune the tracking</summary>
-        <p class="help">Records 10 seconds of hand positions (numbers only, never video) to a file on your computer.</p>
-        <label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="strum G ten times">
-        <button id="recBtn" class="btn preset">Record 10 seconds</button>
-      </details>
     </div>
-  </div>
+    <p id="status" class="sr" role="status"></p>
+  </main>
 </div>
 
-<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.getElementById("status"); s.className = "err"; s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.querySelector("main"); s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
 <script type="module">
 import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, mix, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
-import { makeGuide, drawNudge, wave, hold } from "./js/guide.js";
+import { makeGuide, drawNudge, wave, hold, collect, keep, more, pinchSays } from "./js/guide.js";
 import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
-import { hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
+import { isFull, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage");
@@ -94,7 +56,7 @@ const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dis
 
 // ---------- strings ----------
 let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
-const did = { chords: new Set(), up: 0, down: 0, edits: 0 };      // what the player has tried, for the guide
+const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, chord: null, sets: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
 const S = {};
 const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
 const save = () => { try { localStorage.setItem("airStrings", snapshot()); } catch {} };
@@ -137,7 +99,7 @@ function loadSet(name, quiet) {
     const cx = (i % cols + .5) / cols, gid = "g" + nextGid++;
     V[c].forEach((m, k) => { const w = full / noteHz(m), y = tops[Math.floor(i / cols)] + k * gap; add({ x: cx - w / 2, y }, { x: cx + w / 2, y }, gid, c); });
   });
-  preset = name; save(); if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
+  preset = name; save(); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
 }
 const stepSet = d => loadSet(SET_NAMES[(SET_NAMES.indexOf(preset) + d + SET_NAMES.length) % SET_NAMES.length]);
 /** Chords on screen, with their box, name position and colour. */
@@ -214,7 +176,9 @@ function strum(h) {
   }
   if (!hits.length) return;
   hits.sort((a, b) => a.when - b.when);
-  hits.forEach(x => x.s.chord && did.chords.add(x.s.gid)); if (h.vel.y > 0) did.down++; else did.up++;
+  const t = performance.now(), dir = Math.sign(h.vel.y) || 1, chord = hits.find(x => x.s.gid)?.s.gid || null, gap = t - did.at;
+  if (gap > 260 || dir !== did.dir || chord !== did.chord) { did.strums++; if (dir !== did.dir && gap < 1300) did.turns++; did.peak = 0; }
+  Object.assign(did, { dir, chord, at: t, peak: Math.max(did.peak, ...hits.map(x => loud(x.speed))) });
   for (const hit of hits) {                           // spread a sweep that crossed several strings between two frames
     const level = loud(hit.speed); pluck(hit.s, hit.u, level, Math.min(.06, hit.when - hits[0].when));
     const c = rgbOf(hit.s.gid ? gs.get(hit.s.gid).color : noteHue(hz(hit.s)));
@@ -260,33 +224,35 @@ function drop(h) {
   const g = h.grab; if (!g) return;
   if (g.kind === "new") {
     const e = pulling(h); h.grab = null;
-    if (e && dist(...e) >= MIN_LEN) { history.checkpoint(); const s = add(...e); pluck(s, .3, .5); status(`New string: ${noteName(hzNote(hz(s)))}. Longer is lower.`, "ok"); for (const o of hands.list()) if (o.grab?.kind === "new") o.grab = { kind: "done" }; }
+    if (e && dist(...e) >= MIN_LEN) { history.checkpoint(); const s = add(...e); did.made++; pluck(s, .3, .5); status(`New string: ${noteName(hzNote(hz(s)))}. Longer is lower.`, "ok"); for (const o of hands.list()) if (o.grab?.kind === "new") o.grab = { kind: "done" }; }
   } else if (g.was) {
     const crushed = g.kind === "end" && len(g.s) < MIN_LEN * .7;
-    if ((inTrash(h.aim) && g.kind !== "end") || crushed) { remove(held(g)); status(`${g.kind === "chord" ? "Chord" : "String"} removed. Undo brings it back.`); }
-    if (snapshot() !== g.before) { history.push(g.before); did.edits++; }
+    if ((inTrash(h.aim) && g.kind !== "end") || crushed) { remove(held(g)); did.deleted++; status(`${g.kind === "chord" ? "Chord" : "String"} removed. Undo brings it back.`); }
+    else if (snapshot() !== g.before) g.kind === "end" ? did.stretched++ : did.moved++;
+    if (snapshot() !== g.before) history.push(g.before);
   }
   h.grab = null; save();
 }
 
 // ---------- hand events ----------
-function onMove(h) { if (mode === "play" && !menuOpen && h.grab?.kind !== "ui") strum(h); }
+function onMove(h) { if (mode === "play" && !menuOpen && !guide?.busy() && h.grab?.kind !== "ui") strum(h); }
 function onPinch(h) { if (!press(h.aim)) { if (mode === "edit") take(h); } else h.grab = { kind: "ui" }; }
 function onDrag(h) { if (mode === "edit") drag(h); }
 function onDrop(h) { if (h.grab?.kind !== "ui") drop(h); h.grab = null; }
 function onLost(h) { if (h.grab?.was) drop(h); strings.forEach(s => delete s.side[h.id]); }
 
-const bar = () => layoutBar([
+const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 },
   ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
-], [{ id: "guide", label: guide?.active() ? "End guide" : "Guide", w: .095, on: guide?.active() }, fullscreenButton()]);
+], [{ id: "moves", label: guide?.active() ? "End lesson" : "Moves", w: .1, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .95 });
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
 function press(p) {
+  if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadSet(t.name); return true; }
   const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, guide: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
+  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -407,7 +373,7 @@ function draw(now) {
   g.globalCompositeOperation = "source-over";
 
   const pts = aims.map(h => h.aim);
-  drawBar(g, bar(), pts, W, H);
+  if (bar().length) drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a chord set", current: preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
     g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .4);
     g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
@@ -424,23 +390,44 @@ function frame(now) {
 read();
 try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet("Pop", true); } catch { loadSet("Pop", true); }
 
+const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
+const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });
+const pincher = () => hands.list().find(h => h.pinched) || hands.list()[0], pinchDemo = t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }];
+/** Lessons practise on your own setup, so it's put back afterwards. Undo returns what you made. */
+let before = null;
 const lines = (g, W, H, rgb) => { g.lineWidth = 2; for (let i = 0; i < 4; i++) { g.strokeStyle = `rgba(${rgb},.5)`; g.beginPath(); g.moveTo(W * .12, H * (.32 + i * .13)); g.lineTo(W * .88, H * (.32 + i * .13)); g.stroke(); } };
-const strumDemo = (sec, n = 1) => t => [{ x: n > 1 ? .3 + .4 * (Math.floor(t / sec) % 2) : .5, y: .5 + .3 * wave(t, sec), size: .27, under: lines }];
-const pullDemo = t => { const k = wave(t, 3), c = hold(t, 3); return [{ x: .62 + .16 * k, y: .56, size: .27, pinch: Math.max(c, k > .1 ? 1 : 0), under(g, W, H, rgb) { g.strokeStyle = `rgba(${rgb},.9)`; g.lineWidth = 2; g.beginPath(); g.moveTo(W * .14, H * .43); g.lineTo(W * (.77 + .16 * k), H * .43); g.stroke(); } }]; };
-let mark = 0;
-guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords in the air", start: session.startCamera, live: session.live, seen: () => hands.list().length > 0,
-  moves: [{ name: "Sweep through a chord to strum it", demo: strumDemo(1.6) }, { name: "Move between chords", demo: strumDemo(1.5, 2) }, { name: "Edit: pinch a string's end to stretch it", demo: pullDemo }],
-  steps: [
-    { title: "Hold up a hand", text: "Your index finger is the pick. The bright dot shows where it is.", demo: t => [{ x: .5, y: .5, size: .3 }], done: () => hands.list().length > 0 },
-    { title: "Strum a chord", text: "Sweep your finger down through any box of strings.", demo: strumDemo(1.6), begin() { did.chords.clear(); }, done: () => did.chords.size > 0 },
-    { title: "Now up and down", text: "Go back and forth. Sweep faster to play louder.", demo: strumDemo(.9), begin() { did.up = did.down = 0; }, done: () => did.up > 2 && did.down > 2 },
-    { title: "Change chords", text: "Play three different ones.", demo: strumDemo(1.4, 2), begin() { did.chords.clear(); }, done: () => did.chords.size > 2 },
-    { title: "Open Edit mode", text: "Pinch thumb and finger together on “Edit strings”, top left. Or press E.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => mode === "edit", won: "You're in Edit mode." },
-    { title: "Stretch a string", text: "Pinch the dot at the end of a string and pull. Longer is lower. You can also pinch the middle to move it, or empty space to make one.", demo: pullDemo, begin() { did.edits = 0; if (mode !== "edit") setMode("edit"); }, done: () => did.edits > 0 },
-    { title: "Back to playing", text: "Pinch “Done editing”, or press E. The arrows at the top change the chord set.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => mode === "play", won: "You're ready. Have fun." },
-  ], onEnd() { if (mode === "edit") setMode("play"); } });
+const strumDemo = (sec, n = 1, amp = .3) => t => [{ x: n > 1 ? .3 + .4 * (Math.floor(t / sec) % 2) : .5, y: .5 + amp * wave(t, sec), size: .27, under: lines }];
+const wire = (g, x0, y0, x1, y1, rgb, a = .9) => { g.strokeStyle = `rgba(${rgb},${a})`; g.fillStyle = `rgba(${rgb},${a})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); for (const [x, y] of [[x0, y0], [x1, y1]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } };
+const act = (t, sec = 3) => { const u = (t / sec) % 1; return { pinch: u > .15 && u < .85 ? 1 : 0, k: clamp((u - .25) / .45, 0, 1) }; };
+const stretchDemo = t => { const { pinch, k } = act(t), x = .52 + .16 * k; return [{ x, y: .56, size: .27, pinch, under(g, W, H, rgb) { const [X, Y] = spot(W, H, x, .56, .27); wire(g, W * .14, Y, X, Y, rgb); } }]; };
+const moveDemo = t => { const { pinch, k } = act(t), y = .7 - .28 * k; return [{ x: .5, y, size: .27, pinch, under(g, W, H, rgb) { const [X, Y] = spot(W, H, .5, y, .27); wire(g, X - W * .25, Y, X + W * .22, Y, rgb); } }]; };
+const makeDemo = t => { const { pinch, k } = act(t); return [1, 0].map(r => { const x = r ? .52 + .2 * k : .48 - .2 * k; return { x, y: .55, size: .24, left: !r, pinch, under(g, W, H, rgb) { if (!r || !pinch || k < .05) return; const [X, Y] = spot(W, H, x, .55, .24); wire(g, W - X, Y, X, Y, rgb); } }; }); };
+const binDemo = t => { const { pinch, k } = act(t), y = .5 + .42 * k; return [{ x: .42, y, size: .25, pinch, under(g, W, H, rgb) { g.fillStyle = `rgba(${T.dangerRGB},.35)`; g.beginPath(); g.roundRect(W * .3, H * .8, W * .4, H * .3, 8); g.fill(); const [X, Y] = spot(W, H, .42, y, .25); wire(g, X - W * .16, Y, X + W * .16, Y, rgb, pinch || k < .5 ? .9 : 0); } }]; };
+const overChord = () => { const gs = [...groups().values()]; return hands.list().some(h => gs.some(({ box: b }) => h.tip.x > b.x0 && h.tip.x < b.x1 && h.tip.y > b.y0 - .06 && h.tip.y < b.y1 + .06)); };
+const needChord = say => () => !hands.list().length ? "Show me your hand." : !overChord() && performance.now() - did.at > 900 ? "Bring the bright dot over a box of strings." : say();
+const needEdit = (far, near) => () => { const h = pincher(); if (!h) return "Show me your hand."; if (h.grab?.was) return near; return target(h.aim) ? pinchSays(h, near) : far; };
+guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords in the air", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["strum", "chords", "stretch", "make"],
+  onBegin(l) {
+    menuOpen = false; const edits = l.group === "Edit strings"; if (edits || groups().size < 3) before ||= snapshot(); if (groups().size < 3) loadSet("Pop", true);
+    const m = edits && l.id !== "edit" ? "edit" : "play"; if (mode !== m) setMode(m);
+  },
+  onEnd() { if (mode === "edit") setMode("play"); if (before && before !== snapshot()) { history.checkpoint(); apply(before); save(); status("Your strings are back as they were. Undo keeps the practice ones."); } before = null; },
+  lessons: [
+    L("Playing", "point", "Your pick", "Hold up a hand", "Your index finger is the pick. The bright dot shows where it is.", keep(1.4, () => hands.list().length > 0), t => [{ x: .4 + .2 * wave(t, 3), y: .5, size: .3 }], { says: () => hands.list().length ? "There you are. Move it around." : "Show me your hand." }),
+    L("Playing", "strum", "Strum a chord", "Sweep through a chord", "Run your finger down through any box of strings. Strum three times.", more(3, () => did.strums), strumDemo(1.6), { says: needChord(() => "Now sweep through all the strings.") }),
+    L("Playing", "updown", "Up and down", "Back and forth", "Strum down, then up, without stopping. Six strokes in a row.", more(6, () => did.turns), strumDemo(.9), { says: needChord(() => "Keep the hand moving, down and up."), tip: "Swing from the elbow or the wrist, whichever feels loose." }),
+    L("Playing", "loud", "Soft and loud", "Play one softly, one loudly", "The speed of your sweep is the volume. Drift through slowly, then whip through.", collect(2, () => did.peak > .7 ? "loud" : did.at && performance.now() - did.at > 260 && did.peak < .5 ? "soft" : null), t => strumDemo(t % 4 < 2.4 ? 2.4 : .8, 1, .32)(t % 4 < 2.4 ? t % 4 : t % 4 - 2.4), { begin() { did.at = did.peak = 0; }, says: needChord(() => !did.at ? "Try a slow one first." : did.peak > .7 ? "That was loud." : did.peak < .5 ? "That was soft." : "In between. Go slower, or faster.") }),
+    L("Playing", "chords", "Change chords", "Move between chords", "Strum three different boxes.", collect(3, () => performance.now() - did.at < 300 ? did.chord : null), strumDemo(1.4, 2), { begin() { did.at = 0; }, says: needChord(() => "Strum it, then move to another.") }),
+    L("Playing", "sets", "New chord set", "Pinch an arrow at the top", "Touch your thumb and finger together on ◀ or ▶ to change all the chords. Do it twice.", more(2, () => did.sets), pinchDemo, { says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 ? "Reach up to the arrows." : pinchSays(h, "Let go, then pinch again."); }, tip: "The ring between your thumb and finger is what presses the button." }),
+    L("Edit strings", "edit", "Edit mode", "Pinch “Edit strings”", "It's at the top left. In Edit mode your hands move strings instead of playing them.", { n: 1, reset() {}, tick: () => mode === "edit" ? 1 : 0 }, pinchDemo, { won: "You're in Edit mode.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); }, tip: "You can also press E on the keyboard." }),
+    L("Edit strings", "stretch", "Stretch a string", "Pull a string's end", "Pinch the dot at the end of a string and pull it, then let go. Longer is lower. Do two.", more(2, () => did.stretched), stretchDemo, { says: needEdit("Bring the ring to the end of a string.", "Pull, and listen. Then let go.") }),
+    L("Edit strings", "move", "Move a string", "Move a string or a whole chord", "Pinch the middle of a string to carry it. Pinch a chord's name to carry the whole chord. Do two.", more(2, () => did.moved), moveDemo, { says: needEdit("Bring the ring to a string or a chord's name.", "Carry it, then let go.") }),
+    L("Edit strings", "make", "Make a string", "Pull a new string from the air", "Pinch both hands over empty space and pull them apart. One hand works too: pinch and drag.", more(1, () => did.made), makeDemo, { won: "That's your string.", says: () => pulling() ? "Pull further, then let go." : needEdit("Pinch an empty spot.", "That's a string. Find an empty spot.")() }),
+    L("Edit strings", "delete", "Delete a string", "Drop a string in the bin", "Pinch the middle of a string and carry it to the bottom of the view. Let go over the red box.", more(1, () => did.deleted), binDemo, { says: () => { const h = hands.list().find(h => h.grab?.was); return h ? h.grab.kind === "end" ? "That's an end. Let go, and take the middle." : inTrash(h.aim) ? "Let go." : "Down to the red box." : needEdit("Bring the ring to a string.", "Carry it down.")(); } }),
+    L("Edit strings", "done", "Back to playing", "Pinch “Done editing”", "It's at the top left, where Edit was.", { n: 1, reset() {}, tick: () => mode === "play" ? 1 : 0 }, pinchDemo, { won: "You're ready. Have fun.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); } }),
+  ] });
 requestAnimationFrame(frame);
-window.__air = { guide, hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
+window.__air = { guide, did, hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
 </script>
 </body>
 </html>

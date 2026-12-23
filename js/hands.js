@@ -138,7 +138,8 @@ export class PointFilter {
  * Keeps up to two hands. Each hand h has:
  *   pts      21 mirrored landmarks          palm      palm centre          size   palm length
  *   tip      index fingertip, raw           stick     end of the index + middle fingers, raw
- *   aim      smoothed pinch point           open      0 fist … 1 spread open
+ *   touch    midway between thumb and index tips, raw
+ *   aim      the same, smoothed: the pinch point           open      0 fist … 1 spread open
  *   vel      { x, y } of the tip (widths/s) stickVel  same for the stick   t, dt  capture time, seconds since last frame
  *   gap      thumb–index gap ÷ palm         pinched   true while pinching    twist  0 flat … 1 edge-on
  * Callbacks: onMove(h) every tracked frame; onPinch(h), onDrag(h), onDrop(h); onLost(h).
@@ -211,7 +212,8 @@ export class Hands {
     // twist: 0 with the palm (or back) flat to the camera, 1 turned edge-on, from how far the knuckle line points into the picture
     const k = world || pts.map(p => ({ x: p.x, y: p.y * this.ar(), z: p.z })), across = Math.hypot(k[17].x - k[5].x, k[17].y - k[5].y);
     const turn = clamp((Math.atan2(Math.abs(k[17].z - k[5].z), across) * 57.3 - 34) / 34, 0, 1); h.twist = h.twist == null ? turn : mix(h.twist, turn, .3);
-    h.aim = h.filter.next((pts[4].x + pts[8].x) / 2, (pts[4].y + pts[8].y) / 2, t);
+    h.touch = { x: (pts[4].x + pts[8].x) / 2, y: (pts[4].y + pts[8].y) / 2 };          // where thumb and index meet, raw
+    h.aim = h.filter.next(h.touch.x, h.touch.y, t);
   }
   pinchState(h) {
     if (!h.pinched) {

@@ -29,7 +29,7 @@ export function layoutBar(left, right = []) {
   for (const it of [...right].reverse()) { items.push({ ...it, x0: xr - it.w, y0, x1: xr, y1 }); xr -= it.w + .008; }
   return items;
 }
-export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full screen" : "Full screen", w: .158 });
+export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full screen" : "Full screen", w: .13 });
 
 /** aims: points (view fractions) of open hands / the mouse, used for hover highlights. */
 export function drawBar(g, items, aims, W, H) {
@@ -39,7 +39,7 @@ export function drawBar(g, items, aims, W, H) {
     const hot = aims.some(p => hitRect(p, it, .008));
     roundBox(g, it, W, H, 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
     g.fillStyle = hot || it.on ? T.accent : T.ink;
-    g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H);
+    g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W * .9);
   }
   g.textAlign = "left"; g.textBaseline = "alphabetic";
 }
@@ -74,9 +74,9 @@ export function makeStatus(el) {
   return s;
 }
 export function drawToast(g, toast, W, H) {
-  if (!isFull() || !toast || performance.now() - toast.t > 3500) return;
+  if (!toast || performance.now() - toast.t > 3500) return;
   g.font = `600 ${Math.round(clamp(W * .012, 12, 18))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-  const w = g.measureText(toast.msg).width + 32, hgt = 34, x = W / 2 - w / 2, y = H - hgt - 14;
+  const w = g.measureText(toast.msg).width + 32, hgt = 34, x = W / 2 - w / 2, y = BAR * H + 12;
   g.globalAlpha = clamp((3500 - (performance.now() - toast.t)) / 500, 0, 1);
   g.beginPath(); g.roundRect(x, y, w, hgt, 17); g.fillStyle = toast.kind === "err" ? `rgba(${T.dangerRGB},.22)` : "rgba(30,28,24,.94)"; g.fill();
   g.fillStyle = toast.kind === "err" ? "#e3b1ab" : T.accent; g.fillText(toast.msg, W / 2, y + hgt / 2);
