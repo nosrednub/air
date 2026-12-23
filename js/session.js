@@ -2,6 +2,7 @@
 // screen, the live latency readout, and the hand-motion recorder used to tune gesture detection.
 import { openCamera, closeCamera, loadDetector, runTracker } from "./hands.js";
 import { toggleFullscreen, isFull, makeStatus } from "./ui.js";
+import { phone, setupPhone, toView, cameraWish } from "./phone.js";
 
 const $ = id => document.getElementById(id);
 
@@ -22,13 +23,13 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
       audio().catch(e => console.warn(e));               // inside the click, so the browser allows sound
       guide("ask"); st.set("Asking for the camera…");
       const model = loadDetector(); model.catch(() => {});
-      stream = await openCamera(video);
+      stream = await openCamera(video, cameraWish());
       const ratio = video.videoWidth / video.videoHeight || 16 / 9;
       stage.style.aspectRatio = String(ratio); wrap.style.setProperty("--ar", ratio);
       $("stopBtn").hidden = false; guide("load"); st.set("Getting hand tracking ready…");
       detector = await model;
       if (!stream) return;                                // stopped while loading
-      tracker = runTracker(video, detector, (res, t) => { record(res, t); hands.onResult(res, t); });
+      tracker = runTracker(video, detector, (seen, t) => { const res = toView(seen); record(res, t); hands.onResult(res, t); });
       st.set(tips, "ok"); guide("live");
     } catch (e) {
       console.error(e); closeCamera(stream, video); stream = null; $("stopBtn").hidden = true; st.set(e.message, "err"); guide("error", e.message);
@@ -39,7 +40,7 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     $("stopBtn").hidden = true; guide("idle");
     st.set("Camera stopped. The mouse still works.");
   }
-  const fullscreen = () => { audio().catch(() => {}); toggleFullscreen(wrap, m => st.set(m, "err")); };
+  const fullscreen = () => { audio().catch(() => {}); toggleFullscreen(phone.on ? document.documentElement : wrap, m => st.set(m, "err")); };
   $("startBtn").addEventListener("click", startCamera);
   $("stopBtn").addEventListener("click", stopCamera);
   $("fsBtn").addEventListener("click", fullscreen); $("movesBtn").addEventListener("click", () => session.guide?.toggle());
@@ -57,9 +58,9 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     if (!tracker) { el.textContent = "Start the camera to measure."; return; }
     const s = tracker.stats, cam = Math.round(s.age), aud = Math.round(audioMs());
     const notes = [];
-    if (s.fps && s.fps < 25) notes.push(s.detect > 32 ? "This computer is busy. Closing other tabs and apps will help." : "Low frame rate. More light on your hands helps most.");
+    if (s.fps && s.fps < 25) notes.push(s.detect > 32 ? `This ${phone.on ? "phone" : "computer"} is busy. Closing other tabs and apps will help.` : "Low frame rate. More light on your hands helps most.");
     if (aud > 80) notes.push("Your speakers add a long delay. Bluetooth does this; try wired or built-in sound.");
-    el.innerHTML = `<b>${s.fps} fps</b> · camera and tracking ${cam} ms · sound output ${aud} ms${notes.length ? `<br>${notes.join(" ")}` : ""}`;
+    el.innerHTML = `<b>${s.fps} fps</b> · camera and tracking ${cam} ms · sound output ${aud} ms${phone.on ? `<br>Camera ${video.videoWidth} × ${video.videoHeight}, tracking on the ${detector?.where === "main" ? "main thread" : `${detector?.delegate || ""} worker`}, ${Math.round(s.detect)} ms each` : ""}${notes.length ? `<br>${notes.join(" ")}` : ""}`;
   }, 500);
 
   // ---- recorder: hand coordinates only, never video ----
@@ -78,7 +79,7 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     const tick = () => {
       if (left > 0) { btn.textContent = `Recording… ${left--}`; setTimeout(tick, 1000); return; }
       const done = rec; rec = null; btn.textContent = "Record 10 seconds";
-      done.stats = { ...tracker?.stats }; done.layout = localStorage.getItem({ strings: "airStrings", drums: "airDrums2" }[page] || "");
+      done.stats = { ...tracker?.stats }; done.layout = localStorage.getItem(({ strings: "airStrings", drums: "airDrums2" }[page] || "") + (phone.tall ? "-tall" : ""));
       const a = document.createElement("a"), slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
       a.href = URL.createObjectURL(new Blob([JSON.stringify(done)], { type: "application/json" })); a.download = `hands-${page}-${slug}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -92,5 +93,8 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     /** Seconds to look ahead so a sound lands with the gesture: most of the measured camera delay, capped. */
     lead: (max = .05) => tracker ? Math.min(max, tracker.stats.age * .75 / 1000) : 0,
   };
+  setupPhone(session, { stream: () => stream, sound: ensureAudio, clear: () => hands.clear(), async reopen() {
+    closeCamera(stream, video); try { stream = await openCamera(video, cameraWish()); } catch (e) { stopCamera(); st.set(e.message, "err"); guide("error", e.message); }
+  } });
   return session;
 }

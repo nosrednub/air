@@ -2,9 +2,10 @@
 // (identity, speed, openness, pinch). Improve tracking here and every page gets it.
 //
 // Units: positions are fractions of the view (0..1, already mirrored). Distances and speeds are in
-// view WIDTHS, with y corrected for the picture's shape, so 0.1 means the same length in any direction.
+// view WIDTHS (heights, in a view taller than it's wide), with y corrected for the picture's shape, so 0.1 means the same length in any direction.
 
 import { T } from "./theme.js";
+import { phone, grab, seen as pictureEdges, WHY_PHONE } from "./phone.js";
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const SOURCES = {
@@ -30,12 +31,12 @@ const WHY = {
   NotReadableError: "The camera is busy. Close other apps that use it (Teams, Zoom, Photo Booth) and try again.",
   SecurityError: "The browser blocked the camera because this page isn't secure. Open it over https.",
 };
-export async function openCamera(video) {
+export async function openCamera(video, wish) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use a camera here. Try a current Chrome, Edge, Safari or Firefox, over https.");
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
-  } catch (e) { throw new Error(WHY[e?.name] || `Camera error (${e?.name || "unknown"}): ${e?.message || ""}`); }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: wish || { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+  } catch (e) { throw new Error((phone.on && WHY_PHONE[e?.name]) || WHY[e?.name] || `Camera error (${e?.name || "unknown"}): ${e?.message || ""}`); }
   video.srcObject = stream;
   await video.play().catch(() => {});
   if (video.readyState < 1) await new Promise(r => video.addEventListener("loadedmetadata", r, { once: true }));
@@ -57,7 +58,7 @@ function inWorker() {
     // One frame in flight at a time. If the camera outruns the tracker, frames in between are skipped and the
     // newest goes next; queueing them instead would make a slow computer fall further and further behind.
     let flying = false, latest = null;
-    const send = f => { flying = true; createImageBitmap(f.video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts: f.ts, meta: f.meta }, [bitmap])).catch(landed); };
+    const send = f => { flying = true; grab(f.video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts: f.ts, meta: f.meta }, [bitmap])).catch(landed); };
     const landed = () => { flying = false; if (latest) { const f = latest; latest = null; send(f); } };
     const d = { where: "worker", onresult: null, detect(video, ts, meta) { flying ? latest = { video, ts, meta } : send({ video, ts, meta }); } };
     const timer = setTimeout(() => { w.terminate(); no(new Error("timed out")); }, 25000);
@@ -150,12 +151,16 @@ export class Hands {
     this.cb = { onMove() {}, onPinch() {}, onDrag() {}, onDrop() {}, onLost() {}, ...cb };
   }
   ar() { return this.stage.clientHeight / this.stage.clientWidth || .5625; }
-  dist(p, q) { return Math.hypot(p.x - q.x, (p.y - q.y) * this.ar()); }
+  /** View widths in one unit of distance: 1, or more in a view taller than it's wide, where the unit is the height. Either way round, a unit is the camera's long side, so a hand is the same size. */
+  unit() { return Math.max(1, this.ar()); }
+  dist(p, q) { return Math.hypot(p.x - q.x, (p.y - q.y) * this.ar()) / this.unit(); }
+  /** How far something at velocity v (h.vel and the like) goes in sec seconds, in view fractions. */
+  step(v, sec) { const u = this.unit() * sec; return { x: v.x * u, y: v.y * u / this.ar() }; }
   list() { return Object.values(this.all); }
 
   /** One detector result. Hands are followed by position, not by the model's Left/Right label, which flips when hands cross or blur. */
   onResult(res, t) {
-    const r = this.ar(), found = [];
+    const found = [];
     (res.landmarks || []).forEach((lm, i) => {
       const pts = lm.map(p => ({ x: 1 - p.x, y: p.y, z: p.z }));
       const palm = { x: (pts[0].x + pts[5].x + pts[9].x + pts[17].x) / 4, y: (pts[0].y + pts[5].y + pts[9].y + pts[17].y) / 4 };
@@ -166,7 +171,7 @@ export class Hands {
     // pair each detection with the nearest hand, looking where that hand was heading
     const pairs = [];
     for (const h of this.list()) {
-      const dt = Math.min(.12, (t - h.t) / 1000), at = { x: h.palm.x + h.palmVel.x * dt, y: h.palm.y + h.palmVel.y * dt / r };
+      const dt = Math.min(.12, (t - h.t) / 1000), go = this.step(h.palmVel, dt), at = { x: h.palm.x + go.x, y: h.palm.y + go.y };
       found.forEach((f, i) => pairs.push({ h, i, d: this.dist(at, f.palm) }));
     }
     pairs.sort((a, b) => a.d - b.d);
@@ -184,10 +189,10 @@ export class Hands {
     this.cb.onMove(h); h.fresh = false;
   }
   follow(h, f, t) {
-    const prev = { tip: h.tip, stick: h.stick, palm: h.palm }, r = this.ar();
+    const prev = { tip: h.tip, stick: h.stick, palm: h.palm }, r = this.ar(), u = this.unit();
     h.dt = Math.max(.004, (t - h.t) / 1000); h.prev = prev;
     this.measure(h, f, t);
-    const v = (a, b) => ({ x: (b.x - a.x) / h.dt, y: (b.y - a.y) * r / h.dt });
+    const v = (a, b) => ({ x: (b.x - a.x) / h.dt / u, y: (b.y - a.y) * r / h.dt / u });
     h.lastVel = h.vel; h.lastStickVel = h.stickVel;
     h.vel = v(prev.tip, h.tip); h.stickVel = v(prev.stick, h.stick); h.palmVel = v(prev.palm, h.palm);
     h.speed = Math.hypot(h.vel.x, h.vel.y);
@@ -219,7 +224,7 @@ export class Hands {
     if (!h.pinched) {
       // Part of the hand outside the picture is a guess, and guesses can look like a pinch. Thumb and index must be in view, and the
       // knuckles must not be above it. Past the sides or bottom they're fine: that's how a hand reaches a button in the corner.
-      const P = h.pts, seen = [4, 8].every(i => P[i].x > 0 && P[i].x < 1 && P[i].y > 0 && P[i].y < 1) && [5, 9, 13, 17].every(i => P[i].y > 0);
+      const P = h.pts, E = pictureEdges(), seen = [4, 8].every(i => P[i].x > E.x0 && P[i].x < E.x1 && P[i].y > E.y0 && P[i].y < E.y1) && [5, 9, 13, 17].every(i => P[i].y > E.y0);
       h.closed = seen && h.gap < TUNE.PINCH_ON ? h.closed + 1 : 0;
       if (h.closed >= TUNE.PINCH_FRAMES) { h.pinched = true; h.grabAt = { ...h.aim }; this.cb.onPinch(h); }
     } else if (h.gap > TUNE.PINCH_OFF) {
@@ -234,7 +239,7 @@ export class Hands {
 // ---------- drawing ----------
 /** The hand as a soft ribbon skeleton (its pointer is drawn separately, on top of everything: see drawPointers in ui.js). style: { color: "r,g,b", dot: landmark index or point to highlight } */
 export function drawHand(g, h, W, H, { color = T.inkRGB, dots = [8] } = {}) {
-  const P = h.pts, k = clamp(h.size * W / 90, .6, 2);
+  const P = h.pts, k = clamp(h.size * Math.max(W, H) / 90, .6, 2);
   g.lineCap = g.lineJoin = "round";
   for (const [w, a] of [[7 * k, .07], [2 * k, .38]]) {
     g.strokeStyle = `rgba(${color},${a})`; g.lineWidth = w; g.beginPath();

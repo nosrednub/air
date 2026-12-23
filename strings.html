@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Play the Strings · Air Instruments</title>
 <meta name="description" content="Strum guitar chords in the air with your hand and a webcam.">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air Instruments">
 </head>
 <body>
 <div class="wrap">
@@ -45,13 +48,15 @@ import { makeGuide, drawNudge, wave, hold, collect, keep, more, pinchSays } from
 import { Midi, midiPanel } from "./js/midi.js";
 import { Piano } from "./js/piano.js";
 import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
-import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory } from "./js/ui.js";
+import { BAR, isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory, textSize, zoomFor, phonePress } from "./js/ui.js";
+import { phone, onShape, dpr as pixels } from "./js/phone.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage");
 const FULL = 82.41;                 // a string as wide as the view plays E2; half as long is an octave up
 const MIN_LEN = .06, REF_HAND = .085;
 const TRASH = { x0: .36, x1: .64, y0: .86 };
+onShape(() => Object.assign(TRASH, phone.tall ? { x0: .2, x1: .8 } : { x0: .36, x1: .64 }));
 
 const hands = new Hands(stage, { onMove, onPinch, onDrag, onDrop, onLost });
 const session = makeSession({ page: "strings", hands, ensureAudio, tips: "Sweep your index finger through a chord to strum it." });
@@ -61,14 +66,17 @@ const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dis
 let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
 const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, top: 0, chord: null, sets: 0, sounds: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
 const S = {};
-const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
+let built = false;                                       // the strings are a chord set exactly as it comes, so a phone can lay it out again when it turns
+const snapshot = () => JSON.stringify({ v: 3, full, preset, built: built || undefined, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
 /** The player's own layout while lessons practise on it. Until it's back, nothing is saved over it, even if the page is closed. */
 let before = null;
-const save = () => { if (before) return; try { localStorage.setItem("airStrings", snapshot()); } catch {} };
+const save = () => { if (before) return; try { localStorage.setItem(slot(), snapshot()); } catch {} };
+/** An upright phone keeps its own layout, so turning it never disturbs the wide one. */
+const slot = () => phone.tall ? "airStrings-tall" : "airStrings";
 function apply(json) {
   const o = JSON.parse(json || "null"); if (!o?.strings) return false;
   if (o.v !== 3 && o.preset && SETS[rename(o.preset)]) { loadSet(rename(o.preset), true); return true; }   // older save: same set, new tuning
-  strings.forEach(s => damp(s)); strings = []; full = o.full || o.fref || FULL; preset = o.preset || null;
+  strings.forEach(s => damp(s)); strings = []; built = o.built || false; full = o.full || o.fref || FULL; preset = o.preset || null;
   o.strings.forEach(s => add(s.a, s.b, s.gid, s.chord));
   nextGid = 1 + Math.max(0, ...strings.map(s => +String(s.gid || "0").replace(/\D/g, "") || 0));
   return true;
@@ -76,7 +84,7 @@ function apply(json) {
 const history = makeHistory({ snapshot, apply, save, status });
 let nextGid = 1;
 function add(a, b, gid, chord) { const s = { id: nextId++, a: { ...a }, b: { ...b }, gid, chord, side: {}, vib: null }; strings.push(s); return s; }
-function remove(list) { list.forEach(damp); strings = strings.filter(s => !list.includes(s)); if (!strings.length) preset = null; }
+function remove(list) { list.forEach(damp); strings = strings.filter(s => !list.includes(s)); built = false; if (!strings.length) preset = null; }
 const len = s => dist(s.a, s.b);
 const hz = s => { const f = clamp(full / Math.max(len(s), .02), 40, 1400); return S.snap && !s.gid ? noteHz(Math.round(hzNote(f))) : f; };
 const mid = s => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
@@ -93,19 +101,37 @@ const SETS = {
 };
 const SET_NAMES = Object.keys(SETS);
 const rename = n => /^Pop full/.test(n) ? "Pop, 12 chords" : /^Jazz full/.test(n) ? "Jazz, 12 chords" : /^Folk full/.test(n) ? "Folk, 8 chords" : /^Epic/.test(n) ? "Epic" : /^(Pop|Folk|Blues|Jazz)/.exec(n)?.[0] || n;
+const columns = n => n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4, wideRows = rows => ({ gap: rows === 3 ? .036 : .052, tops: rows === 1 ? [.42] : rows === 2 ? [.23, .63] : [.195, .465, .735] });
 function loadSet(name, quiet) {
   const chords = SETS[name].split(" "), n = chords.length;
   if (!quiet && strings.length) history.checkpoint();
   strings.forEach(damp); strings = [];
-  const cols = n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
-  const gap = rows === 3 ? .036 : .052, tops = rows === 1 ? [.42] : rows === 2 ? [.23, .63] : [.195, .465, .735];
-  full = Math.min(FULL, Math.min(.36, .82 / cols) * noteHz(45));                // the lowest note just fits its column
+  const cols = phone.tall ? n <= 3 ? 1 : n <= 8 ? 2 : 3 : columns(n), rows = Math.ceil(n / cols);
+  const { gap, tops } = phone.on ? phoneRows(rows) : wideRows(rows), unit = hands.unit();
+  full = Math.min(FULL, Math.min(phone.tall ? .42 : .36, .82 / cols) * noteHz(45) / unit);                // the lowest note just fits its column
   chords.forEach((c, i) => {
     const cx = (i % cols + .5) / cols, gid = "g" + nextGid++;
-    V[c].forEach((m, k) => { const w = full / noteHz(m), y = tops[Math.floor(i / cols)] + k * gap; add({ x: cx - w / 2, y }, { x: cx + w / 2, y }, gid, c); });
+    V[c].forEach((m, k) => { const w = full / noteHz(m) * unit, y = tops[Math.floor(i / cols)] + k * gap; add({ x: cx - w / 2, y }, { x: cx + w / 2, y }, gid, c); });
   });
-  preset = name; save(); if (A && SOUNDS[sound].piano) A.piano.prepare(strings.map(sounding)); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
+  preset = name; built = true; save(); if (A && SOUNDS[sound].piano) A.piano.prepare(strings.map(sounding)); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
 }
+/** Rows of chords between the bar and the bottom of a phone's view, each with room for its name above it. */
+function phoneRows(rows) {
+  const top = BAR + 4 / phone.H, each = (1 - 6 / phone.H - top) / rows, name = 30 / phone.H + .03, gap = Math.min(phone.tall ? .036 : .055, (each - name - .03 - 8 / phone.H) / 4);
+  return { gap, tops: Array.from({ length: rows }, (_, i) => top + each * i + (each - gap * 4 - name - .03) / 2 + name) };
+}
+/** When a phone turns, or a lesson takes some of the view, set the strings out again. A layout you've changed is left as you made it. */
+onShape(turned => {
+  if (!phone.on || !guide) return;
+  if (turned) { history.stack.length = 0; hands.clear(); if (before) before = stored() || before; else { const own = stored(); if (own && !JSON.parse(own).built) { try { if (apply(own)) return; } catch {} } } }
+  if (preset && (built || turned)) loadSet(preset, true);
+});
+/** For layouts saved before "built" was: are the strings still where a computer first put them? */
+function asItComes() {
+  const n = SETS[preset]?.split(" ").length, cols = columns(n), { gap, tops } = wideRows(Math.ceil(n / cols));
+  return strings.length === n * 5 && strings.every((s, k) => { const y = tops[Math.floor(Math.floor(k / 5) / cols)] + k % 5 * gap; return Math.abs(s.a.y - y) < 1e-6 && Math.abs(s.b.y - y) < 1e-6; });
+}
+const stored = () => { try { return localStorage.getItem(slot()); } catch { return null; } };
 const stepSet = d => loadSet(SET_NAMES[(SET_NAMES.indexOf(preset) + d + SET_NAMES.length) % SET_NAMES.length]);
 /** Chords on screen, with their box, name position and colour. */
 function groups() {
@@ -116,7 +142,7 @@ function groups() {
     const xs = g.strings.flatMap(s => [s.a.x, s.b.x]), ys = g.strings.flatMap(s => [s.a.y, s.b.y]);
     g.color = hue(i++); g.widest = Math.max(...g.strings.map(len));
     g.box = { x0: Math.min(...xs) - .02, x1: Math.max(...xs) + .02, y0: Math.min(...ys) - .03, y1: Math.max(...ys) + .03 };
-    g.label = { x: (g.box.x0 + g.box.x1) / 2, y: g.box.y0 - .032 };
+    g.label = { x: (g.box.x0 + g.box.x1) / 2, y: g.box.y0 - (phone.on ? 15 / phone.H : .032) };
   }
   return m;
 }
@@ -178,11 +204,11 @@ const loud = v => clamp(Math.log(Math.max(v * S.sens, 1e-3) / .12) / Math.log(3.
 let sparks = [], lastHit = null;
 function strum(h) {
   if (!h.prev || h.fresh) return;
-  const r = ar(), gs = groups(), lead = session.lead(.035), hits = [], scale = REF_HAND / Math.max(h.size || REF_HAND, .03);
-  const p0 = h.prev.tip, p1 = h.tip, ahead = { x: p1.x + h.vel.x * lead, y: p1.y + h.vel.y * lead / r };
+  const r = ar(), unit = hands.unit(), gs = groups(), lead = session.lead(.035), hits = [], scale = REF_HAND / Math.max(h.size || REF_HAND, .03);
+  const p0 = h.prev.tip, p1 = h.tip, go = hands.step(h.vel, lead), ahead = { x: p1.x + go.x, y: p1.y + go.y };
   for (const s of strings) {
     const dx = s.b.x - s.a.x, dy = (s.b.y - s.a.y) * r, L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L, ny = dx / L;
-    const off = p => (p.x - s.a.x) * nx + (p.y - s.a.y) * r * ny, along = p => ((p.x - s.a.x) * dx + (p.y - s.a.y) * r * dy) / (L * L);
+    const off = p => ((p.x - s.a.x) * nx + (p.y - s.a.y) * r * ny) / unit, along = p => ((p.x - s.a.x) * dx + (p.y - s.a.y) * r * dy) / (L * L);
     const d1 = off(p1), vn = h.vel.x * nx + h.vel.y * ny, d2 = Math.abs(vn) > .3 ? off(ahead) : d1;
     // `p` is the last place the finger was clearly on its side: crossings are measured from there, so lingering
     // right on top of a string between two frames can't lose one
@@ -198,7 +224,7 @@ function strum(h) {
     if (d0 * d2 > 0) continue;
     const k = d0 / (d0 - d2), at = { x: mix(from.x, end.x, k), y: mix(from.y, end.y, k) }, u = along(at);     // where it crossed; past the ends means it went round
     // every string in a chord can be played across the chord's full width, so short strings aren't tiny targets
-    const reach = s.gid ? Math.max(.06, (gs.get(s.gid).widest / L - 1) / 2 + .06) : .03;
+    const reach = s.gid ? Math.max(.06, (gs.get(s.gid).widest * unit / L - 1) / 2 + .06) : .03;
     if (u < -reach || u > 1 + reach) continue;
     const before = h.lastVel ? h.lastVel.x * nx + h.lastVel.y * ny : vn, speed = Math.abs(before * vn > 0 ? (before + vn) / 2 : vn) * scale;
     hits.push({ s, at, u: clamp(u, .06, .94), speed, when: (k - 1) * (since + (d2 === d1 ? 0 : lead)) });
@@ -211,7 +237,7 @@ function strum(h) {
   for (const hit of hits) {                           // spread a sweep that crossed several strings between two frames
     const level = loud(hit.speed); pluck(hit.s, hit.u, level, Math.min(.06, hit.when - hits[0].when));
     const c = rgbOf(hit.s.gid ? gs.get(hit.s.gid).color : noteHue(hz(hit.s)));
-    for (let i = 0; i < 3 + level * 5; i++) sparks.push({ x: hit.at.x, y: hit.at.y, vx: h.vel.x * .12 + (Math.random() - .5) * .25, vy: h.vel.y / r * .12 + (Math.random() - .5) * .3, t: performance.now(), life: 300 + Math.random() * 350, c });
+    for (let i = 0; i < 3 + level * 5; i++) sparks.push({ x: hit.at.x, y: hit.at.y, vx: h.vel.x * unit * .12 + (Math.random() - .5) * .25, vy: h.vel.y * unit / r * .12 + (Math.random() - .5) * .3, t: performance.now(), life: 300 + Math.random() * 350, c });
     if (!lastHit || performance.now() - lastHit.t > 90 || level > lastHit.level) lastHit = { level, t: performance.now() };
   }
   if (sparks.length > 160) sparks.splice(0, sparks.length - 160);
@@ -253,12 +279,12 @@ function drop(h) {
   const g = h.grab; if (!g) return;
   if (g.kind === "new") {
     const e = pulling(h); h.grab = null;
-    if (e && dist(...e) >= MIN_LEN) { history.checkpoint(); const s = add(...e); did.made++; pluck(s, .3, .5); status(`New string: ${noteName(hzNote(hz(s)))}. Longer is lower.`, "ok"); for (const o of hands.list()) if (o.grab?.kind === "new") o.grab = { kind: "done" }; }
+    if (e && dist(...e) >= MIN_LEN) { history.checkpoint(); built = false; const s = add(...e); did.made++; pluck(s, .3, .5); status(`New string: ${noteName(hzNote(hz(s)))}. Longer is lower.`, "ok"); for (const o of hands.list()) if (o.grab?.kind === "new") o.grab = { kind: "done" }; }
   } else if (g.was) {
     const crushed = g.kind === "end" && len(g.s) < MIN_LEN * .7;
     if ((inTrash(h.aim) && g.kind !== "end") || crushed) { remove(held(g)); did.deleted++; status(`${g.kind === "chord" ? "Chord" : "String"} removed. Undo brings it back.`); }
     else if (snapshot() !== g.before) g.kind === "end" ? did.stretched++ : did.moved++;
-    if (snapshot() !== g.before) history.push(g.before);
+    if (snapshot() !== g.before) { history.push(g.before); built = false; }
   }
   h.grab = null; save();
 }
@@ -281,7 +307,7 @@ const tiles = () => gridTiles(menuOpen === "sound" ? SOUND_NAMES : SET_NAMES, 3,
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tileAt(p, tiles()), m = menuOpen; if (t || barAt(p, bar())) menuOpen = false; if (t) m === "sound" ? setSound(t.name) : loadSet(t.name); return true; }
-  const b = barAt(p, bar()); if (!b) return false;
+  const b = barAt(p, bar()); if (phonePress(b, status)) return true; if (!b) return false;
   ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = "sets"; }, sound: () => { menuOpen = "sound"; }, undo: history.undo, clear, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
@@ -299,7 +325,7 @@ stage.addEventListener("pointerdown", e => { ensureAudio().catch(() => {}); stag
 stage.addEventListener("pointermove", e => {
   const p = at(e), m = mouse; m.aim = p; if (m.pinched) { drag(m); return; }
   const dt = Math.max(.004, (e.timeStamp - m.t) / 1000);
-  if (m.tip && dt < .2) { m.prev = { tip: m.tip }; m.dt = dt; m.lastVel = m.vel; m.vel = { x: (p.x - m.tip.x) / dt, y: (p.y - m.tip.y) * ar() / dt }; } else { m.prev = null; strings.forEach(s => delete s.side.mouse); }
+  if (m.tip && dt < .2) { m.prev = { tip: m.tip }; m.dt = dt; m.lastVel = m.vel; m.vel = { x: (p.x - m.tip.x) / dt / hands.unit(), y: (p.y - m.tip.y) * ar() / dt / hands.unit() }; } else { m.prev = null; strings.forEach(s => delete s.side.mouse); }
   m.tip = p; m.t = e.timeStamp;
   if (m.prev && mode === "play" && !menuOpen) strum(m);
 });
@@ -333,10 +359,10 @@ function shape(s, now) {
   return { env, c: c.map(a => a / norm) };
 }
 function draw(now) {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d");
+  const dpr = pixels(), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d");
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const all = hands.list(), gs = groups(), zoom = clamp(W / 1000, .7, 1.9), editing = mode === "edit";
+  const all = hands.list(), gs = groups(), zoom = zoomFor(W), editing = mode === "edit";
   const aims = [...all.filter(h => h.pts), mouse].filter(h => h.aim);
   const over = new Map();                             // what each free hand would pick up
   const heldNow = new Set(aims.filter(h => h.pinched).flatMap(h => held(h.grab)));
@@ -348,7 +374,7 @@ function draw(now) {
     g.beginPath(); g.roundRect(b.x0 * W, b.y0 * H, (b.x1 - b.x0) * W, (b.y1 - b.y0) * H, 14 * zoom);
     g.fillStyle = `rgba(${col},${.045 + (inside ? .05 : 0) + clamp(ring, 0, 1) * .13})`; g.fill();
     g.strokeStyle = `rgba(${col},${.16 + (inside ? .3 : 0) + clamp(ring, 0, 1) * .3})`; g.lineWidth = 1.2; g.stroke();
-    g.font = `650 ${Math.round(clamp(W * .023, 13, 34))}px ui-rounded, system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `650 ${textSize(W, .023, 13, 34)}px ui-rounded, system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = `rgba(${col},${inside || ring > .05 ? 1 : .82})`; g.fillText(c.chord, c.label.x * W, c.label.y * H);
   }
 
@@ -395,7 +421,7 @@ function draw(now) {
   if (aims.some(h => h.pinched && h.grab?.was && h.grab.kind !== "end")) {
     const on = aims.some(h => h.pinched && h.grab?.was && inTrash(h.aim)), x = TRASH.x0 * W, y = TRASH.y0 * H, w = (TRASH.x1 - TRASH.x0) * W;
     g.beginPath(); g.roundRect(x, y, w, H - y + 20, 16); g.fillStyle = `rgba(${T.dangerRGB},${on ? .4 : .14})`; g.fill(); g.strokeStyle = `rgba(${T.dangerRGB},${on ? .9 : .45})`; g.lineWidth = 1.5; g.stroke();
-    g.font = `600 ${Math.round(clamp(W * .014, 12, 20))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f0d3cf"; g.fillText(on ? "Let go to delete" : "Drop here to delete", x + w / 2, (y + H) / 2);
+    g.font = `600 ${textSize(W, .014, 12, 20)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f0d3cf"; g.fillText(on ? "Let go to delete" : "Drop here to delete", x + w / 2, (y + H) / 2);
   }
 
   g.globalCompositeOperation = "lighter";
@@ -406,12 +432,12 @@ function draw(now) {
   const pts = aims.map(h => h.aim);
   if (bar().length) drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: menuOpen === "sound" ? "Pinch a sound" : "Pinch a chord set", current: menuOpen === "sound" ? sound : preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
-    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * (menuOpen === "sound" ? .5 : .4)); if (menuOpen === "sound") return;
-    g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
+    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${textSize(W, .019, 13, 30)}px system-ui`; g.fillText(t.name, x + w / 2, y + h * (menuOpen === "sound" ? .5 : .4)); if (menuOpen === "sound") return;
+    g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${textSize(W, .0115, 10, 17)}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
   } });
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
   for (const h of all) drawHand(g, h, W, H, { dots: editing || menuOpen ? [] : [8], color: T.inkRGB });
-  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || h.aim.y < .2 });
+  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || phone.more || h.aim.y < Math.max(.2, BAR + .09) });
 }
 let uiAt = 0;
 function frame(now) {
@@ -420,7 +446,7 @@ function frame(now) {
 }
 
 read(); midiPanel(midi, m => A?.setMute(m));
-try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet("Pop", true); } catch { loadSet("Pop", true); }
+try { if (!apply(stored()) || !strings.length) loadSet("Pop", true); else if (phone.on && preset && (built || asItComes())) loadSet(preset, true); } catch { loadSet("Pop", true); }
 
 const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
 const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });

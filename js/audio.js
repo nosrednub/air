@@ -1,10 +1,11 @@
 // Shared sound foundation: one low-latency context, a room reverb, and a master bus that can't clip.
+import { minder } from "./phone.js";
 
 /** Builds { ctx, bus, room, out, setVolume(v), setRoom(v) }. Send dry sound to `bus`; `room` is a reverb send. */
 export function makeAudio({ volume = .8, room = .2, roomSeconds = 1.8, roomDark = .5 } = {}) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) throw new Error("This browser can't make sound (no Web Audio).");
-  const ctx = new AC({ latencyHint: "interactive" });
+  const ctx = new AC({ latencyHint: "interactive" }); minder(ctx);
   const bus = ctx.createGain(), send = ctx.createGain(), verb = ctx.createConvolver(), wet = ctx.createGain();
   const master = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
   verb.buffer = roomImpulse(ctx, roomSeconds, roomDark);

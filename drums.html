@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Play the Drums · Air Instruments</title>
 <meta name="description" content="Play a drum kit in the air with your hands and a webcam.">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air Instruments">
 </head>
 <body>
 <div class="wrap">
@@ -47,7 +50,8 @@ import { Midi, midiPanel } from "./js/midi.js";
 import { makeAudio } from "./js/audio.js";
 import { Stroke } from "./js/stroke.js";
 import { KITS, GROOVES, render } from "./js/drum-kit.js";
-import { BAR, isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory } from "./js/ui.js";
+import { BAR, isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory, textSize, zoomFor, phonePress } from "./js/ui.js";
+import { phone, onShape, dpr as pixels } from "./js/phone.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage"), KIT_NAMES = Object.keys(KITS), GROOVE_NAMES = Object.keys(GROOVES);
@@ -61,14 +65,29 @@ const status = session.status, S = {};
 // ---------- kit ----------
 let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false, guide = null;
 const did = { hits: 0, turns: 0, at: 0, power: 0, top: 0, hand: null, times: [], beats: 0, kits: 0, moved: 0, sized: 0 };      // counters the lessons watch
-const snapshot = () => JSON.stringify({ kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
+let built = false;                                       // the kit is exactly as it comes, so a phone can lay it out again when it turns
+const snapshot = () => JSON.stringify({ built: built || undefined, kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
 /** The player's own layout while lessons practise on it. Until it's back, nothing is saved over it, even if the page is closed. */
 let before = null;
-const save = () => { if (before) return; try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
-const build = (name, places) => { kit = name; pads = places.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: d.r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
-function apply(json) { const o = JSON.parse(json || "null"); if (!KITS[o?.kit] || !o.pads) return false; build(o.kit, o.pads.filter(p => KITS[o.kit][p.i])); return true; }
+const save = () => { if (before) return; try { localStorage.setItem(slot(), snapshot()); } catch {} };
+/** An upright phone keeps its own layout, so turning it never disturbs the wide one. */
+const slot = () => phone.tall ? "airDrums2-tall" : "airDrums2", stored = () => { try { return localStorage.getItem(slot()); } catch { return null; } };
+/** Where a kit's drums go. An upright phone has one column for each hand; sideways, the usual two rows are fitted below the bar. */
+function places(name) {
+  const d = KITS[name]; if (!phone.on) return d.map((d, i) => ({ i, x: d.x, y: d.y, r: d.r }));
+  const tall = phone.tall, rows = tall ? [[0, 3], [1, 2], [4, 5], [6, 7]] : [[0, 1, 2, 3], [4, 5, 6, 7]], each = (1 - BAR - .015) / rows.length, r = Math.min(tall ? .2 : .11, .4 * each * phone.H / (.56 * phone.W));
+  return d.map((d, i) => { const y = rows.findIndex(r => r.includes(i)); return { i, x: tall ? .26 + .48 * rows[y].indexOf(i) : d.x, y: BAR + each * (y + .47), r }; });
+}
+const build = (name, list) => { const usual = places(name); kit = name; pads = list.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: usual[p.i].r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
+function apply(json) { const o = JSON.parse(json || "null"); if (!KITS[o?.kit] || !o.pads) return false; built = o.built || false; build(o.kit, o.pads.filter(p => KITS[o.kit][p.i])); return true; }
 const history = makeHistory({ snapshot, apply, save, status });
-function loadKit(name, quiet) { if (!quiet) history.checkpoint(); build(name, KITS[name].map((d, i) => ({ i, x: d.x, y: d.y, r: d.r }))); save(); if (!quiet) did.kits++; if (!quiet) status(`${name} kit.`, "ok"); }
+function loadKit(name, quiet) { if (!quiet) history.checkpoint(); build(name, places(name)); built = true; save(); if (!quiet) did.kits++; if (!quiet) status(`${name} kit.`, "ok"); }
+/** When a phone turns, or a lesson takes some of the view, lay the kit out again. One you've changed is left as you made it. */
+onShape(turned => {
+  if (!phone.on || !guide) return;
+  if (turned) { history.stack.length = 0; hands.clear(); if (before) before = stored() || before; else { const own = stored(); if (own && !JSON.parse(own).built) { try { if (apply(own)) return; } catch {} } } }
+  if (built || turned) loadKit(kit, true);
+});
 const stepKit = d => loadKit(KIT_NAMES[(KIT_NAMES.indexOf(kit) + d + KIT_NAMES.length) % KIT_NAMES.length]);
 const squash = p => FLAT.has(p.voice) ? .42 : .56;                    // height ÷ width: cymbals look flatter
 const rim = p => ({ x: p.x + p.r, y: p.y });
@@ -143,7 +162,7 @@ function onMove(h) {
   if (h.fresh || mode !== "play" || menuOpen || guide?.busy() || h.grab) return;
   const power = h.stroke.next(h.stickVel.x, h.stickVel.y, h.size, h.dt, h.t, S.sens); if (!power) return;
   // where the stroke is heading: it sounds before it lands
-  const ahead = Math.min(.05, .4 * h.size / Math.max(.1, h.stickVel.y)), at = { x: h.stick.x + h.stickVel.x * ahead * .5, y: h.stick.y + Math.max(0, h.stickVel.y) * ahead / hands.ar() };
+  const ahead = Math.min(.05, .4 * h.size / Math.max(.1, h.stickVel.y)), go = hands.step(h.stickVel, ahead), at = { x: h.stick.x + go.x * .5, y: h.stick.y + Math.max(0, go.y) };
   const pad = aimed(at); if (pad) hit(pad, power, at, h.id);
 }
 // ---------- editing ----------
@@ -155,8 +174,8 @@ function target(p) {
   return best;
 }
 function take(h) { const t = target(h.aim); if (t) h.grab = { ...t, before: snapshot(), dx: t.pad.x - h.aim.x, dy: t.pad.y - h.aim.y, dr: t.pad.r - Math.abs(h.aim.x - t.pad.x) }; }
-function drag(h) { const g = h.grab; if (!g?.pad) return; if (g.kind === "move") { g.pad.x = clamp(h.aim.x + g.dx, .04, .96); g.pad.y = clamp(h.aim.y + g.dy, BAR + .05, .96); } else g.pad.r = clamp(Math.abs(h.aim.x - g.pad.x) + g.dr, .05, .17); }
-function drop(h) { const g = h.grab; h.grab = null; if (g?.pad) { if (snapshot() !== g.before) { history.push(g.before); g.kind === "size" ? did.sized++ : did.moved++; } save(); if (g.kind === "size") hit(g.pad, .6); } }
+function drag(h) { const g = h.grab; if (!g?.pad) return; if (g.kind === "move") { g.pad.x = clamp(h.aim.x + g.dx, .04, .96); g.pad.y = clamp(h.aim.y + g.dy, BAR + .05, .96); } else g.pad.r = clamp(Math.abs(h.aim.x - g.pad.x) + g.dr, phone.tall ? .1 : .05, phone.tall ? .3 : .17); }
+function drop(h) { const g = h.grab; h.grab = null; if (g?.pad) { if (snapshot() !== g.before) { history.push(g.before); built = false; g.kind === "size" ? did.sized++ : did.moved++; } save(); if (g.kind === "size") hit(g.pad, .6); } }
 function onPinch(h) { if (press(h.aim)) h.grab = { kind: "ui" }; else if (mode === "edit") take(h); }
 function onDrag(h) { if (mode === "edit") drag(h); }
 function onDrop(h) { if (h.grab?.kind === "ui") h.grab = null; else drop(h); }
@@ -171,7 +190,7 @@ const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tileAt(p, tiles()); menuOpen = false; if (t) loadKit(t.name); return true; }
-  const b = barAt(p, bar()); if (!b) return false;
+  const b = barAt(p, bar()); if (phonePress(b, status)) return true; if (!b) return false;
   ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
@@ -220,13 +239,13 @@ function drawPad(g, p, W, H, now, aim, editing, zoom) {
   for (const h of p.hits) { const t = (now - h.t) / 1000; if (t > .7) continue; const hx = clamp((h.x - p.x) * W, -R * .7, R * .7), hy = clamp((h.y - p.y) * H, -ry * .6, ry * .6); for (const k of [1, .62, .3]) { const rr = R * (.05 + t * 3.2 * k); g.beginPath(); g.ellipse(hx, hy, rr, rr * q, 0, 0, 7); g.strokeStyle = `rgba(${p.rgb},${Math.max(0, (1 - t / .7) * h.p * .75 * k)})`; g.lineWidth = 2.5 * zoom; g.stroke(); } }
   g.restore();
   g.beginPath(); g.ellipse(0, 0, R, ry, 0, 0, 7); g.strokeStyle = `rgba(${p.rgb},${aim ? 1 : .62 + light * .38})`; g.lineWidth = (aim ? 3 : 1.8) * zoom; g.stroke();
-  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${T.inkRGB},.95)`; g.font = `600 ${Math.round(clamp(W * .0155, 11, 26))}px ui-rounded, system-ui`; g.fillText(p.name, 0, flat ? ry * .5 : 0);
-  if (!session.live()) { g.fillStyle = `rgba(${T.inkRGB},.55)`; g.font = `500 ${Math.round(clamp(W * .011, 10, 18))}px ui-monospace, monospace`; g.fillText(p.key.toUpperCase(), 0, flat ? -ry * .5 : ry * .45); }
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${T.inkRGB},.95)`; g.font = `600 ${textSize(W, .0155, 11, 26)}px ui-rounded, system-ui`; g.fillText(p.name, 0, flat ? ry * .5 : 0);
+  if (!session.live() && !phone.on) { g.fillStyle = `rgba(${T.inkRGB},.55)`; g.font = `500 ${textSize(W, .011, 10, 18)}px ui-monospace, monospace`; g.fillText(p.key.toUpperCase(), 0, flat ? -ry * .5 : ry * .45); }
   g.restore();
   if (editing) { g.beginPath(); g.arc(cx + R, cy, 7 * zoom, 0, 7); g.fillStyle = `rgb(${p.rgb})`; g.fill(); }
 }
 function draw(now) {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = clamp(W / 1000, .7, 1.9);
+  const dpr = pixels(), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = zoomFor(W);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   for (let i = flashes.length - 1; i >= 0; i--) if (now >= flashes[i].at) { const f = flashes.splice(i, 1)[0]; if (pads.includes(f.pad)) f.pad.hits.push({ t: now, p: f.p * .35, x: f.pad.x, y: f.pad.y }); }
@@ -236,16 +255,17 @@ function draw(now) {
   for (const p of [...pads].sort((a, b) => a.y - b.y)) drawPad(g, p, W, H, now, aims.get(p) || 0, editing, zoom);
   const pts = [...all, mouse].map(h => h.aim).filter(Boolean);
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .022, 14, 34))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
+  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${textSize(W, .022, 14, 34)}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
   for (const h of all) drawHand(g, h, W, H, { dots: editing || menuOpen ? [] : [h.stick] });
-  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || h.aim.y < .2 });
+  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || phone.more || h.aim.y < Math.max(.2, BAR + .09) });
 }
 let uiAt = 0;
 function frame(now) { requestAnimationFrame(frame); guide.frame(now); hands.prune(performance.now()); draw(performance.now()); if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#kits .btn").forEach(b => b.classList.toggle("on", b.dataset.name === kit)); } }
 
 read(); midiPanel(midi, m => A?.setMute(m));
-try { if (!apply(localStorage.getItem("airDrums2"))) loadKit(KIT_NAMES[0], true); } catch { loadKit(KIT_NAMES[0], true); }
+const asItComes = () => pads.length === KITS[kit].length && pads.every(p => { const d = KITS[kit][p.i]; return d.x === p.x && d.y === p.y && d.r === p.r; });      // saved before "built" was
+try { if (!apply(stored())) loadKit(KIT_NAMES[0], true); else if (phone.on && (built || asItComes())) loadKit(kit, true); } catch { loadKit(KIT_NAMES[0], true); }
 document.querySelector('#grooves .btn').classList.add("on");
 
 const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets

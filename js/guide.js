@@ -2,6 +2,9 @@
 // demonstrates each move with an animated hand and moves on once you've done it.
 import { BONES, clamp } from "./hands.js";
 import { T, hue, rgbOf } from "./theme.js";
+import { phone } from "./phone.js";
+import { forPhone } from "./phone-lessons.js";
+import { pill } from "./ui.js";
 
 // ---------- the demonstration hand ----------
 const REST = [[0,0],[.25,-.15],[.45,-.38],[.58,-.6],[.68,-.8],[.25,-.95],[.3,-1.3],[.32,-1.52],[.33,-1.72],[0,-1],[0,-1.4],[0,-1.65],[0,-1.86],[-.2,-.93],[-.22,-1.28],[-.23,-1.5],[-.24,-1.7],[-.38,-.8],[-.44,-1.05],[-.47,-1.22],[-.5,-1.38]];
@@ -40,6 +43,7 @@ export const pinchSays = (h, what = "Now let go.") => !h ? "Show me your hand." 
  * demo returns poses with x, y (0..1 of the demo box) and optional size. goal is one of the counters above.
  */
 export function makeGuide({ page, title, moves, lessons, start, live, seen, aims = () => [], onEnd, onBegin }) {
+  if (phone.on) lessons = forPhone(page, lessons, aims, pinchSays);
   const KEY = `learned-${page}`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
   let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { learned = new Set(); }
   // "on" while someone is working through the tutorial, "later" once they've chosen to stop, so a reload picks up where it was
@@ -50,6 +54,7 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
 
   const el = node("welcome", `<div class="welcome-in"><h2></h2><div class="moves"></div><div class="welcome-go"><button class="btn primary big" id="bigStart">Start camera</button><button class="btn" id="noCam">Use the mouse instead</button></div><div class="welcome-go again" hidden><button class="btn small" data-tour="over">Start the tutorial over</button></div><p class="welcome-note" role="status"></p></div>`);
   el.querySelector("h2").textContent = title;
+  if (phone.on) { el.querySelector("#noCam").textContent = "Play by touch"; const p = node("prop", "Prop your phone up at arm's length, facing you. Sideways gives two hands more room."); el.querySelector(".welcome-go").before(p); }
   const intro = moves.map(id => { const l = lessons.find(l => l.id === id), c = card(l); el.querySelector(".moves").append(c); return { c: c.firstChild, demo: l.demo }; });
 
   // the coach: one lesson at a time, watching for you to do it
@@ -111,7 +116,7 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
       note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : wanted ? "Start the camera and the tutorial will begin." : PRIVATE; $(el, ".again").hidden = busy || !!wanted || !learned.size;
       document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); const w = wanted; wanted = null; if (w) go(w.i, w.one); else if (at < 0 && nextNew(0) >= 0 && (tour() === "on" || (!learned.size && tour() !== "later"))) go(nextNew(0)); } else { show(true); open(false); if (s === "idle") go(-1); }
     },
-    active: () => at >= 0, lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden, go, forget() { learned.clear(); save(); },
+    active: () => at >= 0, lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden || phone.busy(), go, forget() { learned.clear(); save(); },
     toggle() { if (at >= 0) stop(); else open(); }, escape() { if (!lib.hidden) open(false); else if (at >= 0) stop(); },
     /** The library is a page of real buttons; this lets a pinching hand press them. x, y: 0..1 of the view. */
     press(x, y) { if (lib.hidden) return false; buttonAt(x, y)?.click(); return true; },
@@ -124,13 +129,14 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
       if (wonAt) { if (now - wonAt > (l.linger || 1500)) advance(); return; }
       const c = Math.min(l.goal.n, l.goal.tick(now)); if (c !== got) { if (c > got && !l.goal.smooth) stalled = now; got = c; if (l.goal.smooth) $(coach, ".count i").style.width = c * 100 + "%"; else coach.querySelectorAll(".count i").forEach((d, k) => d.classList.toggle("got", k < c)); }
       if (c >= l.goal.n && t > 600) { wonAt = now; learned.add(l.id); save(); coach.classList.add("won"); $(coach, "b").textContent = l.won || ["Got it.", "Nice.", "That's the move.", "You have it."][at % 4]; $(coach, "em").textContent = ""; return; }
-      const say = away ? "I can't see a hand. Hold it up, palm to the camera, about an arm's length away." : now - stalled > 12000 && l.tip && Math.floor(now / 4000) % 2 ? l.tip : l.says?.() || ""; if ($(coach, "em").textContent !== say) $(coach, "em").textContent = say;
+      const say = away ? phone.on ? "I can't see a hand." : "I can't see a hand. Hold it up, palm to the camera, about an arm's length away." : now - stalled > 12000 && l.tip && Math.floor(now / 4000) % 2 ? l.tip : l.says?.() || ""; if ($(coach, "em").textContent !== say) $(coach, "em").textContent = say;
     },
     /** True once no hand has been visible for a few seconds, outside a lesson. */
     nudge: now => at < 0 && lib.hidden && away && now - away > 4000,
   };
 }
 export function drawNudge(g, W, H) {
+  if (phone.on) return phone.busy() || performance.now() - (phone.menuAt || -1e9) < 60 || pill(g, "Hold a hand up, palm to the camera", W, H * .46);
   const s = "Hold a hand up, palm to the camera, about an arm's length away"; g.font = `600 ${Math.round(clamp(W * .018, 13, 28))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   const w = g.measureText(s).width + 44, h = clamp(W * .044, 34, 64); g.beginPath(); g.roundRect(W / 2 - w / 2, H * .5 - h / 2, w, h, h / 2); g.fillStyle = "rgba(14,14,20,.86)"; g.fill(); g.fillStyle = T.ink; g.fillText(s, W / 2, H * .5);
 }

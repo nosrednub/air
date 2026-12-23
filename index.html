@@ -3,11 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Play the Air · Air Instruments</title>
 <meta name="description" content="Instruments you play in the air with your hands and a webcam: a synth, guitar strings and a drum kit.">
 <meta property="og:title" content="Air Instruments"><meta property="og:description" content="A synth, guitar strings and a drum kit you play in the air with your hands and a webcam."><meta property="og:type" content="website">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air Instruments">
 </head>
 <body>
 <div class="wrap">
@@ -49,7 +52,8 @@ import { makeGuide, drawNudge, wave, hold, reps, collect, keep, more, pinchSays 
 import { makeAudio, noteHz, noteName } from "./js/audio.js";
 import { Midi, midiPanel } from "./js/midi.js";
 import { AirSynth, loadEngines, Backing, INSTRUMENTS, INSTRUMENT_NAMES } from "./js/air-synth.js";
-import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt } from "./js/ui.js";
+import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, TOP, BOTTOM, fitRow, textSize, zoomFor, phonePress } from "./js/ui.js";
+import { phone, onShape, dpr as pixels } from "./js/phone.js";
 
 const $ = id => document.getElementById(id), canvas = $("overlay"), stage = $("stage");
 // Steps within an octave, in semitones. Fractions are notes between the piano's keys.
@@ -59,7 +63,7 @@ const SCALES = {
   "Microtonal": { "Quarter tones": Array.from({ length: 24 }, (_, i) => i / 2), "Rast (Arabic)": [0,2,3.5,5,7,9,10.5], "Bayati (Arabic)": [0,1.5,3,5,7,8,10], "Slendro (Java)": [0,2.4,4.8,7.2,9.6], "Pelog (Java)": [0,1.4,2.8,5.4,6.8,8,9.5], "Harmonics": [0,2.04,3.86,5.51,7.02,8.41,9.69,10.88], "19 equal steps": Array.from({ length: 19 }, (_, i) => i * 12 / 19) },
 };
 const scaleOf = n => Object.values(SCALES).map(g => g[n]).find(Boolean), SCALE_NAMES = Object.values(SCALES).flatMap(Object.keys);
-const FEELS = { "Step": "Jumps from note to note", "Slide": "Glides between notes", "Free": "Any pitch, no steps" }, BACKINGS = ["Off", "Drone", "Chords"], TOP = .17, BOTTOM = .88;
+const FEELS = { "Step": "Jumps from note to note", "Slide": "Glides between notes", "Free": "Any pitch, no steps" }, BACKINGS = ["Off", "Drone", "Chords"];
 const S = { scale: "Major pentatonic", feel: "Step", root: 0, octave: 3 }; let instrument = "Strings", backing = "Off", menu = null, gone = false, guide = null;
 const did = { plants: 0, moves: 0, removes: 0, loops: 0, clears: 0, feels: 0 };       // counters the lessons watch
 
@@ -137,7 +141,7 @@ const HOLD = 700;                                       // ms a pinch is held be
 let planted = [], loops = [], rec = null, arpNotes = null, arpAt = 0, arpN = 0, lastRoll = 0;
 /** The planted note under the playing point, if any. Judged from where the hand really is, not the note it snapped to, so notes one step apart stay separate. */
 const lane = () => (BOTTOM - TOP) / (notes.length - 1) * hands.ar();
-const under = () => { if (!now.on) return null; const tall = Math.max(.55 * lane(), .02); return planted.map(p => ({ p, dx: Math.abs(p.x - now.x) / .055, dy: Math.abs(yNote(p.midi) - now.y) * hands.ar() / tall })).filter(o => o.dx < 1 && (o.dy < 1 || o.p.midi === now.midi)).sort((a, b) => a.dx + a.dy - b.dx - b.dy)[0]?.p; };
+const under = () => { if (!now.on) return null; const tall = Math.max(.55 * lane(), .02); return planted.map(p => ({ p, dx: Math.abs(p.x - now.x) / (.055 * hands.unit()), dy: Math.abs(yNote(p.midi) - now.y) * hands.ar() / tall })).filter(o => o.dx < 1 && (o.dy < 1 || o.p.midi === now.midi)).sort((a, b) => a.dx + a.dy - b.dx - b.dy)[0]?.p; };
 function plant(midi = now.midi, x = now.x) {
   if (!synth) return; while (planted.length >= 5) planted.shift().voice.stop();
   planted.push({ midi, x, c: tint(), name: instrument, t: performance.now(), voice: synth.plant(noteHz(midi), now.bright) }); did.plants++;
@@ -186,18 +190,18 @@ function setFeel(n) { S.feel = n; midi.slide = n !== "Step"; did.feels++; mark("
 function setScale(n) { S.scale = n; $("scale").value = n; layout(); store(); if (backing !== "Off") setBacking(backing); }
 function setBacking(k) { backing = k; mark("backings", k); back?.set(k, 48 + S.root - (S.root > 6 ? 12 : 0), !scaleOf(S.scale).some(v => v > 3.6 && v < 4.6)); if (k !== "Off") ensureAudio().catch(() => {}); }
 const bar = () => !(session.live() || isFull()) ? [] : layoutBar([{ id: "prev", label: "◀", w: .042 }, { id: "pick", label: instrument, w: .12, on: menu === "instrument" }, { id: "next", label: "▶", w: .042 }, { gap: .008 }, { id: "feel", label: `Notes: ${S.feel}`, w: .13 }, { id: "scale", label: S.scale, w: .16, on: menu === "scale" }, ...(planted.length + loops.length ? [{ id: "clear", label: "Clear", w: .075 }] : [])], [{ id: "moves", label: guide?.active() ? "End lesson" : "Tutorial", w: .1, on: guide?.active() }, fullscreenButton()]);
-const tiles = () => gridTiles(menu === "scale" ? SCALE_NAMES : INSTRUMENT_NAMES, menu === "scale" ? 5 : 4, { x0: .06, x1: .94, y0: menu === "scale" ? .27 : .22, y1: .86 });
+const tiles = () => gridTiles(menu === "scale" ? SCALE_NAMES : INSTRUMENT_NAMES, menu === "scale" ? 5 : 4, { x0: .06, x1: .94, y0: menu === "scale" ? .27 : .22, y1: .86, under: Math.max(0, ...extras().map(e => e.y1)) + .012 });
 const RANGES = ["Low", "Middle", "High"];
 const turn = (id, d = 1) => { const s = $(id); s.selectedIndex = (s.selectedIndex + d + s.length) % s.length; s.dispatchEvent(new Event("input")); };
 /** Settings along the top of the scale menu that change without closing it. */
-const extras = () => menu !== "scale" ? [] : [["◀", .05, () => turn("root", -1)], [`Key: ${$("root").selectedOptions[0].text}`, .11, () => turn("root")], ["▶", .05, () => turn("root")], [`Range: ${RANGES[S.octave - 2]}`, .17, () => turn("octave")], [`Play over: ${backing}`, .2, () => setBacking(cycle(BACKINGS, backing))], ["Close", .1, () => { menu = null; }]].reduce((a, [label, w, go]) => { const x0 = a.length ? a[a.length - 1].x1 + .012 : .13; return [...a, { label, go, x0, x1: x0 + w, y0: .15, y1: .235 }]; }, []);
+const extras = () => fitRow(menu !== "scale" ? [] : [["◀", .05, () => turn("root", -1)], [`Key: ${$("root").selectedOptions[0].text}`, .11, () => turn("root")], ["▶", .05, () => turn("root")], [`Range: ${RANGES[S.octave - 2]}`, .17, () => turn("octave")], [`Play over: ${backing}`, .2, () => setBacking(cycle(BACKINGS, backing))], ["Close", .1, () => { menu = null; }]].reduce((a, [label, w, go]) => { const x0 = a.length ? a[a.length - 1].x1 + .012 : .13; return [...a, { label, go, x0, x1: x0 + w, y0: .15, y1: .235 }]; }, []));
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
   if (menu) {
     const e = extras().find(e => p.x > e.x0 - .005 && p.x < e.x1 + .005 && p.y > e.y0 - .01 && p.y < e.y1 + .01); if (e) { e.go(); return true; }        // these stay open, so you can keep going
     const t = tileAt(p, tiles()), m = menu; if (t) { menu = null; m === "scale" ? setScale(t.name) : choose(t.name); } else if (barAt(p, bar()) || p.y > .9) menu = null; return true;
   }
-  const b = barAt(p, bar()); if (!b) return false;
+  const b = barAt(p, bar()); if (phonePress(b, say)) return true; if (!b) return false;
   ({ prev: () => choose(cycle(INSTRUMENT_NAMES, instrument, -1)), next: () => choose(cycle(INSTRUMENT_NAMES, instrument)), pick: () => { menu = "instrument"; }, scale: () => { menu = "scale"; }, feel: () => setFeel(cycle(Object.keys(FEELS), S.feel)), clear: clearAll, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.(); return true;
 }
 const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
@@ -224,14 +228,14 @@ const colour = i => rgbOf(hue(Math.floor((i % scaleOf(S.scale).length) * Math.ma
 /** A note's name; between the piano's keys, the nearest key and how far off in hundredths of a semitone. */
 const label = m => { const r = Math.round(m), c = Math.round((m - r) * 100); return noteName(r) + (Math.abs(c) < 3 ? "" : (c > 0 ? "+" : "−") + Math.abs(c)); };
 function draw(t) {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = clamp(W / 1000, .7, 1.9);
+  const dpr = pixels(), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = zoomFor(W);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const all = hands.list(), step = H * (BOTTOM - TOP) / (notes.length - 1), rgb = tint(), free = S.feel === "Free", glide = Math.max(step, 34 * zoom), y0 = yNote(now.midi), gap = Math.ceil(17 * zoom / step);
   for (let i = 0; i < notes.length; i++) {               // one soft lane per note; in Free they're only a guide
     const y = yOf(i) * H, c = colour(i), on = now.on && !free && i === now.idx, home = i % scaleOf(S.scale).length === 0;
     g.strokeStyle = `rgba(${c},${on ? .8 : (home ? .34 : .16) * (free ? .7 : 1)})`; g.lineWidth = on ? 2 : home ? 1.5 : 1; if (free) g.setLineDash([2, 9]); g.beginPath(); g.moveTo(58 * zoom, y); g.lineTo(W, y); g.stroke(); g.setLineDash([]);
-    if (on || i % gap === 0) { g.font = `600 ${Math.round(clamp(W * .0125, 11, 20))}px system-ui`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = `rgba(${c},${on ? 1 : .62})`; if (!now.on || on || free || Math.abs(i - now.idx) >= gap || gap === 1) g.fillText(label(notes[i]), 10 * zoom, y); }
+    if (on || i % gap === 0) { g.font = `600 ${textSize(W, .0125, 11, 20)}px system-ui`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = `rgba(${c},${on ? 1 : .62})`; if (!now.on || on || free || Math.abs(i - now.idx) >= gap || gap === 1) g.fillText(label(notes[i]), 10 * zoom, y); }
   }
   if (now.on) { const y = y0 * H, s = g.createLinearGradient(0, y - glide / 2, 0, y + glide / 2); s.addColorStop(0, `rgba(${rgb},0)`); s.addColorStop(.5, `rgba(${rgb},${.2 * now.level})`); s.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = s; g.fillRect(0, y - glide / 2, W, glide); }
   // the melody drifts away from your hand like ink, thicker where it was louder
@@ -266,8 +270,8 @@ function draw(t) {
   if (session.live() && !guide.busy() && !guide.active()) meters(g, W, H);
   if (rec) { const s = ((t - rec.from) / 1000).toFixed(1), x = W / 2, y = H * .945; g.font = `600 ${Math.round(16 * zoom)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(20,14,16,.9)"; g.beginPath(); g.roundRect(x - 110 * zoom, y - 17 * zoom, 220 * zoom, 34 * zoom, 17 * zoom); g.fill(); g.fillStyle = `rgba(${T.dangerRGB},${.6 + .4 * Math.sin(t / 160)})`; g.beginPath(); g.arc(x - 88 * zoom, y, 7 * zoom, 0, 7); g.fill(); g.fillStyle = T.ink; g.fillText(`Recording ${s} s`, x + 8 * zoom, y); }
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menu) drawMenu(g, tiles(), pts, W, H, { title: menu === "scale" ? "" : "Pinch an instrument", titleY: .165, current: menu === "scale" ? S.scale : instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .0165, 12, 28))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
-  if (menu) for (const e of extras()) { const hot = pts.some(p => p.x > e.x0 && p.x < e.x1 && p.y > e.y0 - .01 && p.y < e.y1 + .01); g.beginPath(); g.roundRect(e.x0 * W, e.y0 * H, (e.x1 - e.x0) * W, (e.y1 - e.y0) * H, 12); g.fillStyle = hot ? `rgba(${T.accentRGB},.25)` : "rgba(255,255,255,.09)"; g.fill(); g.fillStyle = hot ? T.accent : T.ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${Math.round(clamp(W * .0145, 11, 24))}px system-ui`; g.fillText(e.label, (e.x0 + e.x1) / 2 * W, (e.y0 + e.y1) / 2 * H, (e.x1 - e.x0) * W * .9); }
+  if (menu) drawMenu(g, tiles(), pts, W, H, { title: menu === "scale" ? "" : "Pinch an instrument", titleY: .165, current: menu === "scale" ? S.scale : instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${textSize(W, .0165, 12, 28)}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
+  if (menu) for (const e of extras()) { const hot = pts.some(p => p.x > e.x0 && p.x < e.x1 && p.y > e.y0 - .01 && p.y < e.y1 + .01); g.beginPath(); g.roundRect(e.x0 * W, e.y0 * H, (e.x1 - e.x0) * W, (e.y1 - e.y0) * H, 12); g.fillStyle = hot ? `rgba(${T.accentRGB},.25)` : "rgba(255,255,255,.09)"; g.fill(); g.fillStyle = hot ? T.accent : T.ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${textSize(W, .0145, 11, 24)}px system-ui`; g.fillText(e.label, (e.x0 + e.x1) / 2 * W, (e.y0 + e.y1) / 2 * H, (e.x1 - e.x0) * W * .9); }
   if (other && !guide.busy() && !menu) rungs(g, W, H, zoom);
   for (const h of all) drawHand(g, h, W, H, { color: h === lead ? rgb : T.blueRGB, dots: [] });
   drawPointers(g, hands, W, H, { charge: h => h.charge < 1 ? h.charge : 0, label: h => h === other ? "Hold for bells" : h.pick?.p ? "Hold to remove" : "Hold to plant" });
@@ -275,7 +279,7 @@ function draw(t) {
 }
 /** What the other hand is adding: a rung for each harmony, at the height that brings it in. */
 function rungs(g, W, H, zoom) {
-  const right = other.palm.x > .82, x = (other.palm.x + (right ? -1 : 1) * Math.max(.075, other.size * .9)) * W, names = ["Third", "Fifth", "Octave"]; g.textBaseline = "middle"; g.textAlign = right ? "right" : "left"; g.lineCap = "round";
+  const right = other.palm.x > .82, x = (other.palm.x + (right ? -1 : 1) * Math.max(.075, other.size * hands.unit() * .9)) * W, names = ["Third", "Fifth", "Octave"]; g.textBaseline = "middle"; g.textAlign = right ? "right" : "left"; g.lineCap = "round";
   names.forEach((n, i) => { const k = clamp(now.harmony - i, 0, 1), y = (.86 - .2 * (i + .5)) * H, note = now.on && now.chord ? "  " + label(now.chord[i + 1].midi) : "", dir = right ? -1 : 1, c = `rgba(${k > .1 ? T.accentRGB : T.inkRGB},${.4 + .6 * k})`;
     g.strokeStyle = "rgba(10,10,14,.6)"; g.lineWidth = 8 * zoom; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dir * 26 * zoom, y); g.stroke(); g.strokeStyle = c; g.lineWidth = 4 * zoom; g.stroke();
     g.font = `600 ${Math.round(15 * zoom)}px system-ui`; const s = n + (k > .1 ? note : ""); g.strokeStyle = "rgba(10,10,14,.7)"; g.lineWidth = 4; g.lineJoin = "round"; g.strokeText(s, x + dir * 38 * zoom, y); g.fillStyle = c; g.fillText(s, x + dir * 38 * zoom, y); });
@@ -283,7 +287,7 @@ function rungs(g, W, H, zoom) {
 /** Small live meters, only for what's in use, so they inform without filling the screen. */
 function meters(g, W, H) {
   if (rec) return; const list = now.on ? [["Volume", now.level], ["Tone", now.bright], ["Vibrato", now.twist]] : []; if (other) list.push(["Echo", now.echo / .62]);
-  const w = W * .07, gap = W * .022, y = H * .965, f = Math.round(clamp(W * .0115, 10, 19)); let x = W / 2 - (list.length * (w + gap) - gap) / 2; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = `550 ${f}px system-ui`;
+  const w = phone.on ? 58 : W * .07, gap = phone.on ? 12 : W * .022, y = H * .965, f = textSize(W, .0115, 10, 19); let x = W / 2 - (list.length * (w + gap) - gap) / 2; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = `550 ${f}px system-ui`;
   for (const [n, v] of list) { if (v > .03) { g.fillStyle = `rgba(${T.inkRGB},.85)`; g.fillText(n, x + w / 2, y - 7); g.fillStyle = "rgba(255,255,255,.14)"; g.beginPath(); g.roundRect(x, y, w, 5, 3); g.fill(); g.fillStyle = T.accent; g.beginPath(); g.roundRect(x, y, w * clamp(v, .04, 1), 5, 3); g.fill(); } x += w + gap; }
 }
 function frame() { requestAnimationFrame(frame); const t = performance.now(); guide.frame(t); hands.prune(t); if (gone) { gone = false; roles(); play(t); } draw(performance.now()); }
