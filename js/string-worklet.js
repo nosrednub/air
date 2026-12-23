@@ -39,10 +39,10 @@ class StringProcessor extends AudioWorkletProcessor {
     for (const l of [v.a, v.b]) for (let i = 0; i < SIZE; i++) l.b[i] *= .25;
     // Pluck shape: the kink of a pulled string plus a little scrape, softened for gentle plucks. Subtracting
     // a copy delayed by the pluck position removes the harmonics that have a still point there.
-    const raw = new Float32Array(n), hard = m.vel, k = .12 + .75 * hard * hard; let lp = 0, lp2 = 0;
+    const raw = new Float32Array(n), hard = m.vel, tone = m.tone || {}, k = (.12 + .75 * hard * hard) * (tone.pick ?? 1); let lp = 0, lp2 = 0;
     for (let i = 0; i < n; i++) {
       const u = i / n, kink = u < m.pos ? u / m.pos : (1 - u) / (1 - m.pos);
-      lp += k * ((kink * 2 - 1) * .5 + (Math.random() * 2 - 1) * (.22 + .5 * hard) - lp); lp2 += (k + .15) * (lp - lp2); raw[i] = lp2;
+      lp += k * ((kink * 2 - 1) * .5 + (Math.random() * 2 - 1) * (.22 + .5 * hard) * (tone.scrape ?? 1) - lp); lp2 += (k + .15) * (lp - lp2); raw[i] = lp2;
     }
     const D = Math.max(1, Math.round(n * m.pos)), exc = new Float32Array(n); let mean = 0, peak = 1e-6;
     for (let i = 0; i < n; i++) { exc[i] = raw[i] - .85 * raw[(i - D + n) % n]; mean += exc[i] / n; }
@@ -50,8 +50,8 @@ class StringProcessor extends AudioWorkletProcessor {
     const g = (.05 + .95 * Math.pow(m.vel, 1.4)) / peak;
     for (let i = 0; i < n; i++) exc[i] *= g;
     v.exc = exc; v.ei = 0; v.f = v.f && Math.abs(v.f / m.f - 1) < .02 ? v.f : m.f; v.per = sampleRate / v.f; v.fTo = m.f; v.damp = 1; v.quiet = 0;
-    v.t60 = m.sustain * 7.5 * Math.pow(110 / m.f, .42);                    // low strings ring longer
-    v.bright = Math.min(.97, .62 + .22 * hard + .0001 * m.f);
+    v.t60 = m.sustain * 7.5 * (tone.ring ?? 1) * Math.pow(110 / m.f, .42); v.apart = tone.apart ?? 1.00045; v.buzz = tone.buzz || 0;                   // low strings ring longer
+    v.bright = Math.min(.97, (.62 + .22 * hard) * (tone.bright ?? 1) + .0001 * m.f);
     const pan = (Math.max(-1, Math.min(1, m.pan || 0)) * .6 + 1) * Math.PI / 4; v.l = Math.cos(pan); v.r = Math.sin(pan);
   }
   process(_, [out]) {
@@ -71,7 +71,8 @@ class StringProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < N; i++) {
         const e = v.exc && v.ei < v.exc.length ? v.exc[v.ei++] : 0;
         per += step;
-        const y = .62 * v.a.tick(per - lag, b, loss * v.damp, e) + .38 * v.b.tick(per * 1.00045 - lag, b, loss2 * v.damp, e);
+        const rub = v.buzz && v.y > 0 ? v.buzz * Math.min(.5, v.y) * per * .02 : 0;      // a sitar's string rolls along its wide, flat bridge, shortening as it swings
+        const y = .62 * v.a.tick(per - lag - rub, b, loss * v.damp, e) + .38 * v.b.tick(per * v.apart - lag - rub, b, loss2 * v.damp, e); v.y = y;
         L[i] += y * v.l * .8; R[i] += y * v.r * .8;
         if (y > peak) peak = y; else if (-y > peak) peak = -y;
       }

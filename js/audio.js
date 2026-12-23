@@ -14,7 +14,8 @@ export function makeAudio({ volume = .8, room = .2, roomSeconds = 1.8, roomDark 
   bus.connect(master); bus.connect(send); send.connect(verb); verb.connect(wet); wet.connect(master);
   master.connect(limiter); limiter.connect(ctx.destination);
   const glide = (p, v) => p.setTargetAtTime(v, ctx.currentTime, .03);
-  return { ctx, bus, room: send, out: master, setVolume: v => glide(master.gain, v), setRoom: v => glide(wet.gain, v) };
+  let level = volume, muted = false; const apply = () => glide(master.gain, muted ? 0 : level);
+  return { ctx, bus, room: send, out: master, setVolume(v) { level = v; apply(); }, setMute(on) { muted = on; apply(); }, setRoom: v => glide(wet.gain, v) };
 }
 
 /** A stereo room: a few early reflections, then a diffuse tail whose highs die away first, like a real space. */

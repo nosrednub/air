@@ -63,6 +63,7 @@ button, select, input { font: inherit; color: inherit; }
 
 /* controls under the view */
 .dock { display: grid; justify-items: center; gap: 10px; margin-top: 12px; }
+.stageWrap.learning:not(:fullscreen) { width: min(100%, calc((100vh - 236px) * var(--ar, 1.7778))); }
 .stageWrap.learning + .dock { display: none; }                       /* one thing at a time */
 .line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; }
 .field { display: flex; align-items: center; gap: 8px; } .field > span, .field > label { font-size: 13.5px; color: #a09ba8; }
@@ -85,8 +86,11 @@ input[type=text] { width: 100%; background: rgba(255, 255, 255, .07); border: 0;
 .welcome-go { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .btn.big { min-height: 58px; padding: 0 40px; font-size: 19px; } .welcome-go .btn:not(.big) { min-height: 58px; }
 .welcome-note { margin: 12px 0 0; font-size: 14px; color: #a7a2ad; } .welcome.err .welcome-note { color: #efb8b1; font-size: 16px; }
 
+.midi summary { grid-auto-flow: column; gap: 8px; } .midi summary i { width: 9px; height: 9px; border-radius: 50%; background: #5b5766; } .midi summary i.on { background: var(--c3); } .midi summary i.busy { background: var(--accent); scale: 1.4; }
+.midi .pop-in { width: 320px; } .midi select { width: 100%; margin-bottom: 10px; } .midi .check { color: var(--ink); font-size: 15px; margin-top: 8px; } .midi p { margin: 4px 0 10px; } .midi .set > .btn { margin: 14px 0 10px; } .midi ol { padding-left: 20px; margin: 8px 0 0; } .midi li { margin-bottom: 6px; }
 /* the coach: one lesson at a time */
 .coach { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; align-items: center; gap: 18px; margin-top: 12px; padding: 8px 18px 8px 8px; border-radius: 18px; background: #1d1d24; min-height: 118px; }
+@media (min-width: 761px) { .stageWrap:not(:fullscreen) .coach { width: max(100%, min(1060px, 100vw - 48px)); margin-left: 50%; translate: -50%; } }
 .coach-text { display: grid; grid-template: "small small" "title count" "text text" "says says" / auto 1fr; column-gap: 16px; align-items: center; } .coach small { grid-area: small; } .coach b { grid-area: title; } .coach p { grid-area: text; } .coach em { grid-area: says; } .count { grid-area: count; }
 .coach canvas { width: 170px; height: 104px; } .coach small { color: #a09ba8; font-size: 13.5px; } .coach b { display: block; font-size: 24px; line-height: 1.15; font-weight: 650; }
 .coach p { margin: 3px 0; font-size: 16px; max-width: 92ch; } .coach em { display: block; min-height: 1.4em; font-style: normal; font-size: 15px; color: var(--accent); }

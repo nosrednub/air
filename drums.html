@@ -13,7 +13,7 @@
   <header class="top">
     <a class="brand" href="index.html">Air Instruments</a>
     <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html">Strings</a><a href="drums.html" class="on" aria-current="page">Drums</a></nav>
-    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Moves</button><button id="fsBtn" class="btn small">Full screen</button></div>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Tutorial</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
     <h1 class="sr">Play the drums</h1>
@@ -43,10 +43,11 @@ import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
 import { makeGuide, drawNudge, wave, hold, collect, more, pinchSays } from "./js/guide.js";
+import { Midi, midiPanel } from "./js/midi.js";
 import { makeAudio } from "./js/audio.js";
 import { Stroke } from "./js/stroke.js";
 import { KITS, GROOVES, render } from "./js/drum-kit.js";
-import { BAR, isFull, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
+import { BAR, isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage"), KIT_NAMES = Object.keys(KITS), GROOVE_NAMES = Object.keys(GROOVES);
@@ -77,9 +78,13 @@ const reach = (p, pad) => Math.hypot((p.x - pad.x) / pad.r, (p.y - pad.y) * hand
 function aimed(p) { let best = null, d = 2.1; for (const pad of pads) { const k = reach(p, pad); if (k < d) { d = k; best = pad; } } return best; }
 
 // ---------- sound ----------
+const midi = new Midi();
+/** The standard drum map, which nearly every drum plug-in follows. */
+const GM = { kick: 36, kick808: 36, snare: 38, snare808: 40, clap: 39, hat: 42, openhat: 46, crash: 49, ride: 51, cowbell: 56, tambourine: 54, shaker: 70, wood: 76 };
+const gmNote = d => d.voice === "tom" ? (d.base > 150 ? 50 : d.base > 100 ? 47 : 43) : d.voice === "bongo" ? (d.base > 400 ? 60 : 61) : d.voice === "conga" ? (d.base > 200 ? 63 : 64) : GM[d.voice] || 37;
 let A = null, building = null; const buffers = new Map(), ringing = new Map();
 function ensureAudio() {
-  building ||= (async () => { A = makeAudio({ volume: S.vol, room: S.room, roomSeconds: 1.1, roomDark: .6 }); loadSounds(); })().catch(e => { building = null; status(e.message, "err"); throw e; });
+  building ||= (async () => { A = makeAudio({ volume: S.vol, room: S.room, roomSeconds: 1.1, roomDark: .6 }); A.setMute(midi.on && midi.mute); loadSounds(); })().catch(e => { building = null; status(e.message, "err"); throw e; });
   return building.then(async () => { if (A.ctx.state === "suspended") await A.ctx.resume(); return A.ctx; });
 }
 const keyOf = d => d.voice + (d.base || "");
@@ -93,7 +98,7 @@ function loadSounds() {                                // one per tick, so loadi
   const next = () => { const d = list.shift(); if (!d || run !== loading) return; sound(d); setTimeout(next, 0); }; next();
 }
 function strike(d, power, when = 0, level = 1, pitch = 1) {
-  if (A?.ctx.state !== "running") return; const b = sound(d), t = Math.max(A.ctx.currentTime, when);
+  if (A?.ctx.state !== "running") return; const b = sound(d), t = Math.max(A.ctx.currentTime, when); midi.drum(gmNote(d), power * Math.sqrt(level), performance.now() + (t - A.ctx.currentTime) * 1000);
   if (d.choke) { const old = ringing.get(d.choke); if (old) { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, .012); } }
   const src = A.ctx.createBufferSource(), tone = A.ctx.createBiquadFilter(), g = A.ctx.createGain(), pan = A.ctx.createStereoPanner();
   src.buffer = b; src.playbackRate.value = pitch * (1 + (Math.random() - .5) * .014);                       // no two hits quite alike
@@ -161,12 +166,12 @@ const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit kit" : "Done editing", w: .125, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "kits", label: kit, w: .16, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 },
   { id: "groove", label: groove === "Off" ? "Beat: off" : `Beat: ${groove}`, w: .15, on: groove !== "Off" },
-], [{ id: "moves", label: guide?.active() ? "End lesson" : "Moves", w: .1, on: guide?.active() }, fullscreenButton()]);
+], [{ id: "moves", label: guide?.active() ? "End lesson" : "Tutorial", w: .1, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76 });
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
-  if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadKit(t.name); return true; }
-  const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
+  if (menuOpen) { const t = tileAt(p, tiles()); menuOpen = false; if (t) loadKit(t.name); return true; }
+  const b = barAt(p, bar()); if (!b) return false;
   ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
@@ -233,12 +238,13 @@ function draw(now) {
   if (bar().length) drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .022, 14, 34))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
-  for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.aim.y < .13 ? { pinchRing: true, dots: [] } : { dots: [h.stick] });
+  for (const h of all) drawHand(g, h, W, H, { dots: editing || menuOpen ? [] : [h.stick] });
+  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || h.aim.y < .2 });
 }
 let uiAt = 0;
 function frame(now) { requestAnimationFrame(frame); guide.frame(now); hands.prune(performance.now()); draw(performance.now()); if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#kits .btn").forEach(b => b.classList.toggle("on", b.dataset.name === kit)); } }
 
-read();
+read(); midiPanel(midi, m => A?.setMute(m));
 try { if (!apply(localStorage.getItem("airDrums2"))) loadKit(KIT_NAMES[0], true); } catch { loadKit(KIT_NAMES[0], true); }
 document.querySelector('#grooves .btn').classList.add("on");
 
@@ -276,7 +282,7 @@ guide = session.guide = makeGuide({ page: "drums", title: "Play a drum kit in th
     L("Edit the kit", "done", "Back to playing", "Pinch “Done editing”", "It's at the top left, where Edit was.", { n: 1, reset() {}, tick: () => mode === "play" ? 1 : 0 }, pinchDemo, { won: "You're ready. Have fun.", says: reachFor(0, .18, "Reach for the top left corner.") }),
   ] });
 requestAnimationFrame(frame);
-window.__air = { guide, did, hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
+window.__air = { midi, guide, did, hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
 </script>
 </body>
 </html>

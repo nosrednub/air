@@ -13,7 +13,7 @@
   <header class="top">
     <a class="brand" href="index.html">Air Instruments</a>
     <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a></nav>
-    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Moves</button><button id="fsBtn" class="btn small">Full screen</button></div>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Tutorial</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
     <h1 class="sr">Play the strings</h1>
@@ -24,6 +24,7 @@
       <div class="line">
         <div class="field grow"><span>Chords</span><div class="seg" id="presets" role="group" aria-label="Chord set"></div></div>
         <button id="modeBtn" class="btn small">Edit strings</button><button id="undoBtn" class="btn small">Undo</button><button id="clearBtn" class="btn small">Clear</button>
+        <div class="field"><label for="sound">Plays like</label><select id="sound"></select></div>
         <details class="pop"><summary class="btn small">Sound</summary><div class="pop-in">
           <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25"><label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1"><label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1"><label class="check"><input type="checkbox" id="snap"> New strings snap to a note</label>
           <div id="latency" class="help"></div>
@@ -41,8 +42,10 @@ import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, mix, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
 import { makeGuide, drawNudge, wave, hold, collect, keep, more, pinchSays } from "./js/guide.js";
+import { Midi, midiPanel } from "./js/midi.js";
+import { Piano } from "./js/piano.js";
 import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
-import { isFull, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
+import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage");
@@ -56,7 +59,7 @@ const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dis
 
 // ---------- strings ----------
 let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
-const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, top: 0, chord: null, sets: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
+const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, top: 0, chord: null, sets: 0, sounds: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
 const S = {};
 const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
 /** The player's own layout while lessons practise on it. Until it's back, nothing is saved over it, even if the page is closed. */
@@ -101,7 +104,7 @@ function loadSet(name, quiet) {
     const cx = (i % cols + .5) / cols, gid = "g" + nextGid++;
     V[c].forEach((m, k) => { const w = full / noteHz(m), y = tops[Math.floor(i / cols)] + k * gap; add({ x: cx - w / 2, y }, { x: cx + w / 2, y }, gid, c); });
   });
-  preset = name; save(); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
+  preset = name; save(); if (A && SOUNDS[sound].piano) A.piano.prepare(strings.map(sounding)); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
 }
 const stepSet = d => loadSet(SET_NAMES[(SET_NAMES.indexOf(preset) + d + SET_NAMES.length) % SET_NAMES.length]);
 /** Chords on screen, with their box, name position and colour. */
@@ -120,6 +123,27 @@ function groups() {
 const NOTE_HUE = [0, 5, 1, 6, 2, 3, 7, 4, 0, 5, 1, 6], noteHue = f => hue(NOTE_HUE[((Math.round(hzNote(f)) % 12) + 12) % 12]);
 
 // ---------- sound ----------
+/**
+ * The instruments these strings can be. pick: how sharp the pluck; bright and ring: how the string holds its tone;
+ * apart: pitch between paired strings; octave; body: the resonances of the box, as [type, Hz, Q, dB].
+ */
+const GUITAR = [["highpass", 60, .7, 0], ["peaking", 105, 2.2, 5], ["peaking", 205, 3, 4], ["peaking", 410, 2.5, 2], ["peaking", 2600, .9, 2.5], ["highshelf", 7000, .7, -4]];
+const SOUNDS = {
+  "Steel guitar": { gain: 1.4, body: GUITAR },
+  "Nylon guitar": { gain: .85, tone: { pick: .42, scrape: .35, bright: .8, ring: .55, apart: 1.0002 }, body: [["highpass", 65, .7, 0], ["peaking", 98, 2, 6], ["peaking", 190, 2.4, 5], ["peaking", 380, 1.8, 3], ["peaking", 1500, .8, 1], ["highshelf", 3800, .7, -7]] },
+  "12-string": { gain: 1.7, tone: { pick: 1.15, bright: 1.05, apart: 1.0035 }, twin: true, body: GUITAR },
+  "Mandolin": { gain: 1.9, octave: 1, tone: { pick: 1.25, bright: 1.05, ring: .32, apart: 1.0042 }, body: [["highpass", 160, .7, 0], ["peaking", 270, 2.2, 5], ["peaking", 480, 2, 4], ["peaking", 1200, 1.2, 3], ["peaking", 3200, 1, 3], ["highshelf", 8000, .7, -3]] },
+  "Banjo": { gain: 1.7, tone: { pick: 1.4, scrape: .7, bright: 1.12, ring: .16 }, body: [["highpass", 140, .7, 0], ["peaking", 320, 2.5, 5], ["peaking", 650, 1.6, 6], ["peaking", 1100, 1.4, 5], ["peaking", 2900, 1, 4], ["highshelf", 8000, .7, -3]] },
+  "Sitar": { gain: 1.7, tone: { pick: 1.3, bright: 1.14, ring: 1.3, apart: 1.0012, buzz: 1 }, body: [["highpass", 80, .7, 0], ["peaking", 150, 2, 3], ["peaking", 520, 1.6, 3], ["peaking", 1800, 1, 4], ["peaking", 3600, 1, 4], ["highshelf", 9000, .7, -3]] },
+  "Harp": { gain: .65, tone: { pick: .6, scrape: .15, bright: .98, ring: 1.1, apart: 1.0001 }, body: [["highpass", 50, .7, 0], ["peaking", 140, 1.2, 3], ["peaking", 300, 1.2, 3], ["peaking", 700, 1, 1], ["peaking", 2000, 1, 0], ["highshelf", 5000, .7, -4]] },
+  "Bass": { gain: .9, octave: -1, tone: { pick: .5, scrape: .4, bright: .82, ring: .7, apart: 1.0002 }, body: [["highpass", 32, .7, 0], ["peaking", 80, 1.2, 4], ["peaking", 160, 1.4, 2], ["peaking", 700, 1, 2], ["peaking", 1600, 1, 1], ["highshelf", 4000, .7, -6]] },
+  "Piano": { gain: .85, piano: true, body: [["highpass", 35, .7, 0], ["peaking", 110, 1, 1], ["peaking", 250, 1, 1], ["peaking", 500, 1, 0], ["peaking", 2600, 1, 1], ["highshelf", 8000, .7, -1]] },
+}, SOUND_NAMES = Object.keys(SOUNDS);
+const midi = new Midi(); let sound = "Steel guitar"; try { const n = localStorage.getItem("airStringSound"); if (SOUNDS[n]) sound = n; } catch {}
+/** What a string really sounds: its own pitch, moved by the instrument's register. */
+const sounding = s => hz(s) * Math.pow(2, SOUNDS[sound].octave || 0);
+function setSound(n) { sound = n; did.sounds++; try { localStorage.setItem("airStringSound", n); } catch {} $("sound").value = n; strings.forEach(damp); tuneBody(); }
+function tuneBody() { if (!A) return; const t = A.ctx.currentTime, P = SOUNDS[sound]; P.body.forEach(([, f, q, db], i) => { const b = A.body[i]; b.frequency.setTargetAtTime(f, t, .01); b.Q.setTargetAtTime(q, t, .01); b.gain.setTargetAtTime(db, t, .01); }); A.level.gain.setTargetAtTime(P.gain, t, .01); if (P.piano) A.piano.prepare(strings.map(sounding)); }
 let A = null, building = null;
 function ensureAudio() {
   return building ||= (async () => {
@@ -127,20 +151,23 @@ function ensureAudio() {
     await ctx.audioWorklet.addModule("./js/string-worklet.js");
     const node = new AudioWorkletNode(ctx, "strings", { numberOfInputs: 0, outputChannelCount: [2] });
     // the guitar's body: air resonance, top and back plates, and a little pick presence
-    let last = node;
-    for (const [type, f, q, gain] of [["highpass", 60, .7, 0], ["peaking", 105, 2.2, 5], ["peaking", 205, 3, 4], ["peaking", 410, 2.5, 2], ["peaking", 2600, .9, 2.5], ["highshelf", 7000, .7, -4]]) {
-      const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; last.connect(b); last = b;
+    let last = node; const body = [], level = ctx.createGain();
+    for (const [type, f, q, gain] of GUITAR) {
+      const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; last.connect(b); last = b; body.push(b);
     }
-    last.connect(a.bus); A = { ...a, node }; await resume; return ctx;
+    last.connect(level); level.connect(a.bus); A = { ...a, node, body, level, piano: new Piano(ctx, body[0]) }; tuneBody(); A.setMute(midi.on && midi.mute); await resume; return ctx;
   })().catch(e => { building = null; status(e.message, "err"); throw e; }).then(async ctx => { if (ctx.state === "suspended") await ctx.resume(); return ctx; });
 }
-const damp = s => { A?.node.port.postMessage({ type: "damp", id: s.id, fast: true }); s.vib = null; };
-const retune = s => A?.node.port.postMessage({ type: "tune", id: s.id, f: hz(s) });
+const damp = s => { for (const id of [s.id, s.id + "+"]) A?.node.port.postMessage({ type: "damp", id, fast: true }); A?.piano.stop(s.id); midi.end(s.id); s.vib = null; };
+const retune = s => { const f = sounding(s); midi.tune(s.id, f); A?.piano.tune(s.id, f); A?.node.port.postMessage({ type: "tune", id: s.id, f }); A?.node.port.postMessage({ type: "tune", id: s.id + "+", f: f * 2 }); };
 let plucks = 0;
 function pluck(s, pos, level, delay = 0) {
   plucks++; const f = hz(s), at = A ? A.ctx.currentTime + delay : 0;
   s.vib = { t: performance.now() + delay * 1000, amp: Math.max(.12, level), pos: clamp(pos, .08, .92), tau: S.sustain * 1.1 * Math.pow(110 / f, .42) };
-  if (A?.ctx.state === "running") A.node.port.postMessage({ type: "pluck", id: s.id, f, vel: level, pos: clamp(Math.min(pos, 1 - pos), .08, .5), pan: mid(s).x * 2 - 1, sustain: S.sustain, at });
+  if (A?.ctx.state !== "running") return; const P = SOUNDS[sound], real = sounding(s), pan = mid(s).x * 2 - 1; midi.hit(s.id, real, level, { sec: 1.2 + 2.5 * S.sustain, at: performance.now() + delay * 1000, part: 0 });
+  if (P.piano) { A.piano.play(s.id, real, level, { at, pan: pan * .5, hold: Math.min(1, S.sustain) }); return; }
+  const send = (id, f, vel, at) => A.node.port.postMessage({ type: "pluck", id, f, vel, pos: clamp(Math.min(pos, 1 - pos), .08, .5), pan, sustain: S.sustain, at, tone: P.tone });
+  send(s.id, real, level, at); if (P.twin && real < 210) send(s.id + "+", real * 2.002, level * .6, at + .004);        // a 12-string pairs its low strings with one an octave up
 }
 
 // ---------- strumming ----------
@@ -245,16 +272,17 @@ function onLost(h) { if (h.grab?.was) drop(h); strings.forEach(s => delete s.sid
 
 const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
-  { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 },
+  { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen === "sets" }, { id: "next", label: "▶", w: .045 },
+  ...(mode === "play" ? [{ gap: .012 }, { id: "sound", label: sound, w: .15, on: menuOpen === "sound" }] : []),
   ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
-], [{ id: "moves", label: guide?.active() ? "End lesson" : "Moves", w: .1, on: guide?.active() }, fullscreenButton()]);
-const tiles = () => gridTiles(SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .95 });
+], [{ id: "moves", label: guide?.active() ? "End lesson" : "Tutorial", w: .1, on: guide?.active() }, fullscreenButton()]);
+const tiles = () => gridTiles(menuOpen === "sound" ? SOUND_NAMES : SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .88 });
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
-  if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadSet(t.name); return true; }
-  const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
+  if (menuOpen) { const t = tileAt(p, tiles()), m = menuOpen; if (t || barAt(p, bar())) menuOpen = false; if (t) m === "sound" ? setSound(t.name) : loadSet(t.name); return true; }
+  const b = barAt(p, bar()); if (!b) return false;
+  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = "sets"; }, sound: () => { menuOpen = "sound"; }, undo: history.undo, clear, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -286,6 +314,7 @@ function read() {
 }
 inputs.forEach(id => $(id).addEventListener("input", read));
 $("undoBtn").addEventListener("click", history.undo); $("clearBtn").addEventListener("click", clear); $("modeBtn").addEventListener("click", () => setMode());
+for (const n of SOUND_NAMES) $("sound").add(new Option(n)); $("sound").value = sound; $("sound").addEventListener("input", () => { ensureAudio().catch(() => {}); setSound($("sound").value); });
 for (const n of SET_NAMES) { const b = document.createElement("button"); b.className = "btn preset"; b.textContent = b.dataset.name = n; b.title = SETS[n]; b.addEventListener("click", () => loadSet(n)); $("presets").append(b); }
 addEventListener("keydown", e => {
   if (e.target.closest?.("input, select, textarea")) return; const k = e.key.toLowerCase();
@@ -376,12 +405,13 @@ function draw(now) {
 
   const pts = aims.map(h => h.aim);
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a chord set", current: preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
-    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .4);
+  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: menuOpen === "sound" ? "Pinch a sound" : "Pinch a chord set", current: menuOpen === "sound" ? sound : preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
+    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * (menuOpen === "sound" ? .5 : .4)); if (menuOpen === "sound") return;
     g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
   } });
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
-  for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.tip.y < .13 ? { pinchRing: true, dots: [] } : { dots: [8], color: T.inkRGB });
+  for (const h of all) drawHand(g, h, W, H, { dots: editing || menuOpen ? [] : [8], color: T.inkRGB });
+  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || h.aim.y < .2 });
 }
 let uiAt = 0;
 function frame(now) {
@@ -389,7 +419,7 @@ function frame(now) {
   if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#presets .btn").forEach(b => b.classList.toggle("on", b.dataset.name === preset)); }
 }
 
-read();
+read(); midiPanel(midi, m => A?.setMute(m));
 try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet("Pop", true); } catch { loadSet("Pop", true); }
 
 const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
@@ -421,6 +451,7 @@ guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords
     L("Playing", "loud", "Soft and loud", "Play one softly, one loudly", "The speed of your sweep is the volume. Drift through slowly, then whip through.", collect(2, softOrLoud), t => strumDemo(t % 4 < 2.4 ? 2.4 : .8, 1, .32)(t % 4 < 2.4 ? t % 4 : t % 4 - 2.4), { begin() { did.at = did.peak = did.top = 0; }, says: needChord(() => !did.at ? "Try a slow one first." : softOrLoud() === "loud" ? "That was loud. Now a slow one." : softOrLoud() === "soft" ? "That was soft. Now a fast one." : "In between. Go slower, or faster.") }),
     L("Playing", "chords", "Change chords", "Move between chords", "Strum three different boxes.", collect(3, () => performance.now() - did.at < 300 ? did.chord : null), strumDemo(1.4, 2), { begin() { did.at = 0; }, says: needChord(() => "Strum it, then move to another.") }),
     L("Playing", "sets", "New chord set", "Pinch an arrow at the top", "Touch your thumb and finger together on ◀ or ▶ to change all the chords. Do it twice.", more(2, () => did.sets), pinchDemo, { says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 ? "Reach up to the arrows." : pinchSays(h, "Let go, then pinch again."); }, tip: "The ring between your thumb and finger is what presses the button." }),
+    L("Playing", "sound", "New sound", "Change what the strings play like", "Pinch the sound at the top, then pinch a new one: nylon, mandolin, sitar, even a piano. Then strum it.", more(1, () => did.sounds), pinchDemo, { linger: 3000, won: "Now strum it.", says: () => { const h = pincher(); return !h ? "Show me your hand." : menuOpen === "sound" ? "Pick one." : h.aim.y > .14 ? `Reach up to “${sound}”.` : pinchSays(h); } }),
     L("Edit strings", "edit", "Edit mode", "Pinch “Edit strings”", "It's at the top left. In Edit mode your hands move strings instead of playing them.", { n: 1, reset() {}, tick: () => mode === "edit" ? 1 : 0 }, pinchDemo, { won: "You're in Edit mode.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); }, tip: "You can also press E on the keyboard." }),
     L("Edit strings", "stretch", "Stretch a string", "Pull a string's end", "Pinch the dot at the end of a string and pull it, then let go. Longer is lower. Do two.", more(2, () => did.stretched), stretchDemo, { says: needEdit("Bring the ring to the end of a string.", "Pull, and listen. Then let go.") }),
     L("Edit strings", "move", "Move a string", "Move a string or a whole chord", "Pinch the middle of a string to carry it. Pinch a chord's name to carry the whole chord. Do two.", more(2, () => did.moved), moveDemo, { says: needEdit("Bring the ring to a string or a chord's name.", "Carry it, then let go.") }),
@@ -429,7 +460,7 @@ guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords
     L("Edit strings", "done", "Back to playing", "Pinch “Done editing”", "It's at the top left, where Edit was.", { n: 1, reset() {}, tick: () => mode === "play" ? 1 : 0 }, pinchDemo, { won: "You're ready. Have fun.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); } }),
   ] });
 requestAnimationFrame(frame);
-window.__air = { guide, did, hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
+window.__air = { midi, guide, did, hands, strings: () => strings, groups, plucks: () => plucks, setSound, sounds: SOUND_NAMES, pluckTest: pluck, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
 </script>
 </body>
 </html>

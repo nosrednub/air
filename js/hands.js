@@ -217,20 +217,23 @@ export class Hands {
   }
   pinchState(h) {
     if (!h.pinched) {
-      h.closed = h.gap < TUNE.PINCH_ON ? h.closed + 1 : 0;
+      // Part of the hand outside the picture is a guess, and guesses can look like a pinch. Thumb and index must be in view, and the
+      // knuckles must not be above it. Past the sides or bottom they're fine: that's how a hand reaches a button in the corner.
+      const P = h.pts, seen = [4, 8].every(i => P[i].x > 0 && P[i].x < 1 && P[i].y > 0 && P[i].y < 1) && [5, 9, 13, 17].every(i => P[i].y > 0);
+      h.closed = seen && h.gap < TUNE.PINCH_ON ? h.closed + 1 : 0;
       if (h.closed >= TUNE.PINCH_FRAMES) { h.pinched = true; h.grabAt = { ...h.aim }; this.cb.onPinch(h); }
     } else if (h.gap > TUNE.PINCH_OFF) {
       h.pinched = false; h.closed = 0; h.aim = h.held || h.aim;    // drop where it was held: opening the fingers shifts the midpoint
       this.cb.onDrop(h); h.held = null;
     } else { h.held = { ...h.aim }; this.cb.onDrag(h); }
   }
-  prune(t) { for (const h of this.list()) if (t - h.t > TUNE.LOST_MS) { this.cb.onLost(h); delete this.all[h.id]; } }
+  prune(t) { for (const h of this.list()) if (t - h.t > TUNE.LOST_MS) { (this.lost ||= []).push({ aim: h.aim, t: performance.now() }); this.cb.onLost(h); delete this.all[h.id]; } }
   clear() { for (const h of this.list()) { this.cb.onLost(h); delete this.all[h.id]; } }
 }
 
 // ---------- drawing ----------
-/** The hand as a soft ribbon skeleton. style: { color: "r,g,b", dot: landmark index or point to highlight } */
-export function drawHand(g, h, W, H, { color = T.inkRGB, dots = [8], pinchRing = false } = {}) {
+/** The hand as a soft ribbon skeleton (its pointer is drawn separately, on top of everything: see drawPointers in ui.js). style: { color: "r,g,b", dot: landmark index or point to highlight } */
+export function drawHand(g, h, W, H, { color = T.inkRGB, dots = [8] } = {}) {
   const P = h.pts, k = clamp(h.size * W / 90, .6, 2);
   g.lineCap = g.lineJoin = "round";
   for (const [w, a] of [[7 * k, .07], [2 * k, .38]]) {
@@ -241,11 +244,6 @@ export function drawHand(g, h, W, H, { color = T.inkRGB, dots = [8], pinchRing =
   for (const i of dots) {
     const p = typeof i === "number" ? P[i] : i, x = p.x * W, y = p.y * H;
     glow(g, x, y, 20 * k, color, .5); g.beginPath(); g.arc(x, y, 4.2 * k, 0, 7); g.fillStyle = `rgba(${color},1)`; g.fill();
-  }
-  if (pinchRing) {                       // shrinks as the fingers close, fills when they hold
-    const x = h.aim.x * W, y = h.aim.y * H, c = clamp((h.gap - TUNE.PINCH_ON) / .6, 0, 1);
-    g.beginPath(); g.arc(x, y, h.pinched ? 8 : 9 + 14 * c, 0, 7);
-    if (h.pinched) { g.fillStyle = T.accent; g.fill(); } else { g.strokeStyle = `rgba(${T.accentRGB},${.85 - .5 * c})`; g.lineWidth = 2; g.stroke(); }
   }
 }
 /** A cheap soft light (canvas shadowBlur is far slower). */

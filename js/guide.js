@@ -42,19 +42,21 @@ export const pinchSays = (h, what = "Now let go.") => !h ? "Show me your hand." 
 export function makeGuide({ page, title, moves, lessons, start, live, seen, aims = () => [], onEnd, onBegin }) {
   const KEY = `learned-${page}`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
   let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { learned = new Set(); }
+  // "on" while someone is working through the tutorial, "later" once they've chosen to stop, so a reload picks up where it was
+  const TOUR = `tutorial-${page}`, tour = v => { try { if (v) localStorage.setItem(TOUR, v); return localStorage.getItem(TOUR); } catch { return null; } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch {} };
   const node = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; };
   const card = l => { const b = node("move", "<canvas></canvas><span></span>"); b.querySelector("span").textContent = l.name; return b; };
 
-  const el = node("welcome", `<div class="welcome-in"><h2></h2><div class="moves"></div><div class="welcome-go"><button class="btn primary big" id="bigStart">Start camera</button><button class="btn" id="noCam">Use the mouse instead</button></div><p class="welcome-note" role="status"></p></div>`);
+  const el = node("welcome", `<div class="welcome-in"><h2></h2><div class="moves"></div><div class="welcome-go"><button class="btn primary big" id="bigStart">Start camera</button><button class="btn" id="noCam">Use the mouse instead</button></div><div class="welcome-go again" hidden><button class="btn small" data-tour="over">Start the tutorial over</button></div><p class="welcome-note" role="status"></p></div>`);
   el.querySelector("h2").textContent = title;
   const intro = moves.map(id => { const l = lessons.find(l => l.id === id), c = card(l); el.querySelector(".moves").append(c); return { c: c.firstChild, demo: l.demo }; });
 
   // the coach: one lesson at a time, watching for you to do it
   const coach = node("coach", `<canvas></canvas><div class="coach-text"><small></small><b></b><p></p><div class="count"></div><em></em></div><div class="coach-go"><button class="btn small" data-go="next">Skip</button><button class="btn small" data-go="end">Finish later</button></div>`); coach.hidden = true;
   // the library: every move, with a tick on the ones you know
-  const lib = node("library", `<div class="library-in"><header><h2>Moves</h2><p></p><button class="btn primary" data-go="all"></button><button class="btn" data-go="close">Close</button></header><div class="lib-grid"></div></div>`); lib.hidden = true;
-  const cards = lessons.map((l, i) => { const b = document.createElement("button"); b.className = "move"; b.append(...card(l).childNodes); b.addEventListener("click", () => { open(false); if (live()) go(i, true); else { show(true); } }); return { b, c: b.firstChild, demo: l.demo, id: l.id }; });
+  const lib = node("library", `<div class="library-in"><header><h2>Tutorial</h2><p></p><button class="btn primary" data-go="all"></button><button class="btn" data-go="over">Start over</button><button class="btn" data-go="close">Close</button></header><div class="lib-grid"></div></div>`); lib.hidden = true;
+  const cards = lessons.map((l, i) => { const b = document.createElement("button"); b.className = "move"; b.append(...card(l).childNodes); b.addEventListener("click", () => { begin(i, true); }); return { b, c: b.firstChild, demo: l.demo, id: l.id }; });
   let grid = null, last = ""; cards.forEach((c, i) => { if (lessons[i].group !== last) { last = lessons[i].group; const s = document.createElement("section"), h = document.createElement("h3"); h.textContent = last; grid = document.createElement("div"); s.append(h, grid); lib.querySelector(".lib-grid").append(s); } grid.append(c.b); });
   const dots = [0, 1].map(() => { const d = node("cursor", ""); d.hidden = true; return d; });
   stage.append(el, lib, ...dots); wrap.append(coach);
@@ -69,25 +71,33 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
   const $ = (r, q) => r.querySelector(q), note = $(el, ".welcome-note"), big = $(el, "#bigStart"), head = document.getElementById("startBtn"), PRIVATE = "Your picture stays on this device. Nothing is recorded or sent.";
   note.textContent = PRIVATE; big.addEventListener("click", start); $(el, "#noCam").addEventListener("click", () => show(false));
   const show = on => { el.hidden = !on; head.hidden = on || live(); };
+  let wanted = null;                                    // what to begin once the camera is on
+  /** Starts lesson i now, or as soon as the camera is on. */
+  const begin = (i, one = false) => { open(false); if (live()) go(i, one); else { wanted = { i, one }; show(true); $(el, ".again").hidden = true; note.textContent = "Start the camera and the tutorial will begin."; } };
+  const startOver = () => { learned.clear(); save(); tour("on"); begin(0); };
+  $(el, "[data-tour]").addEventListener("click", startOver);
   const nextNew = from => { for (let k = 0; k < lessons.length; k++) { const i = (from + k) % lessons.length; if (!learned.has(lessons[i].id)) return i; } return -1; };
   function open(on = lib.hidden) {
     if (on) go(-1); lib.hidden = !on; if (!on) return;
     cards.forEach(c => c.b.classList.toggle("known", learned.has(c.id))); const left = lessons.length - learned.size;
     $(lib, "p").textContent = left ? `${learned.size} of ${lessons.length} learned. Pick one to practise.` : "You know them all. Pick one to practise.";
-    const b = $(lib, "[data-go=all]"); b.textContent = !learned.size ? "Teach me" : left ? "Continue learning" : "Start again";
+    const b = $(lib, "[data-go=all]"); b.textContent = !learned.size ? "Start" : "Continue"; b.hidden = !left; $(lib, "[data-go=over]").hidden = !learned.size;
   }
-  lib.addEventListener("click", e => { const g = e.target.dataset?.go; if (g === "close") open(false); if (g === "all") { if (learned.size === lessons.length) { learned.clear(); save(); } open(false); if (live()) go(nextNew(0)); else show(true); } });
+  lib.addEventListener("click", e => { const g = e.target.dataset?.go; if (g === "close") open(false); if (g === "over") startOver(); if (g === "all") begin(nextNew(0)); });
 
+  $(el, ".again").hidden = !learned.size;
   let at = -1, solo = false, since = 0, wonAt = 0, away = 0, got = 0, stalled = 0;
   function go(i, one = false) {
     const was = at; at = i; solo = one; since = stalled = performance.now(); wonAt = 0; got = -1; wrap.classList.toggle("learning", i >= 0);
     if (i < 0) { coach.hidden = true; if (was >= 0) onEnd?.(); return; }
-    const l = lessons[i]; coach.hidden = false; coach.classList.remove("won"); onBegin?.(l); l.begin?.(); l.goal.reset();
+    if (!one) tour("on"); const l = lessons[i]; coach.hidden = false; coach.classList.remove("won"); onBegin?.(l); l.begin?.(); l.goal.reset();
     $(coach, "small").textContent = one ? "Practice" : `${l.group}, ${i + 1} of ${lessons.length}`; $(coach, "b").textContent = l.title; $(coach, "p").textContent = l.text; $(coach, "em").textContent = "";
     $(coach, ".count").innerHTML = l.goal.smooth ? "<u><i></i></u>" : "<i></i>".repeat(l.goal.n); $(coach, "[data-go=end]").textContent = one ? "Done" : "Finish later";
   }
-  function advance() { const n = nextNew(at + 1); if (solo || n < 0) { const all = !solo && learned.size === lessons.length; go(-1); if (all) open(true); } else go(n); }
-  coach.addEventListener("click", e => { const g = e.target.dataset.go; if (g === "end") go(-1); if (g === "next") { const i = at + 1; if (solo || i >= lessons.length) go(-1); else go(i); } });
+  /** Ended on purpose, unlike closing the page, so don't start it again uninvited. */
+  const stop = () => { if (at >= 0 && !solo) tour("later"); go(-1); };
+  function advance() { const n = nextNew(at + 1); if (solo || n < 0) { const all = !solo && learned.size === lessons.length; if (!solo) tour("later"); go(-1); if (all) open(true); } else go(n); }
+  coach.addEventListener("click", e => { const g = e.target.dataset.go; if (g === "end") stop(); if (g === "next") { const i = at + 1; if (solo || i >= lessons.length) stop(); else go(i); } });
 
   const paint = (c, demo, t, zoom = 1) => {
     const W = c.clientWidth, H = c.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
@@ -98,11 +108,11 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
     /** Called by the session as the camera starts. s: "idle" | "ask" | "load" | "live" | "error" */
     state(s, message) {
       const busy = s === "ask" || s === "load"; big.disabled = busy; big.textContent = busy ? "Starting…" : s === "error" ? "Try again" : "Start camera"; el.classList.toggle("err", s === "error");
-      note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : PRIVATE;
-      document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); if (at < 0 && !learned.size) go(0); } else { show(true); open(false); if (s === "idle") go(-1); }
+      note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : wanted ? "Start the camera and the tutorial will begin." : PRIVATE; $(el, ".again").hidden = busy || !!wanted || !learned.size;
+      document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); const w = wanted; wanted = null; if (w) go(w.i, w.one); else if (at < 0 && nextNew(0) >= 0 && (tour() === "on" || (!learned.size && tour() !== "later"))) go(nextNew(0)); } else { show(true); open(false); if (s === "idle") go(-1); }
     },
     active: () => at >= 0, lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden, go, forget() { learned.clear(); save(); },
-    toggle() { if (at >= 0) go(-1); else open(); }, escape() { if (!lib.hidden) open(false); else if (at >= 0) go(-1); },
+    toggle() { if (at >= 0) stop(); else open(); }, escape() { if (!lib.hidden) open(false); else if (at >= 0) stop(); },
     /** The library is a page of real buttons; this lets a pinching hand press them. x, y: 0..1 of the view. */
     press(x, y) { if (lib.hidden) return false; buttonAt(x, y)?.click(); return true; },
     frame(now) {

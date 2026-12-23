@@ -5,6 +5,26 @@ import { T } from "./theme.js";
 export const BAR = 0.095;                    // button bar height, in view heights
 export const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 export const hitRect = (p, r, pad = 0) => !!p && p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
+/** The bar button at p. A hand reaching for the very top starts to leave the camera's view, so anywhere just below a button counts too. */
+export const barAt = (p, items) => p && p.y < BAR + .035 ? items.find(b => p.x >= b.x0 - .004 && p.x <= b.x1 + .004) : null;
+/** The menu tile at p, or the nearest one when p is in the gap between two. */
+export const tileAt = (p, tiles) => { if (!p) return null; let best = null, d = .022; for (const t of tiles) { const k = Math.hypot(Math.max(t.x0 - p.x, 0, p.x - t.x1), Math.max(t.y0 - p.y, 0, p.y - t.y1)); if (k < d) { d = k; best = t; } } return best; };
+/**
+ * Where each hand is pointing. Always drawn last, over menus and buttons, with a dark edge so it shows on anything.
+ * The ring tightens as thumb and finger close and fills when they touch. charge(h) 0..1 closes a circle round a held
+ * pinch. A hand that's just been lost leaves a fading ring where it was last seen.
+ */
+export function drawPointers(g, hands, W, H, { charge, show = () => true, label } = {}) {
+  const now = performance.now(), z = clamp(W / 1000, .7, 1.9), ring = (x, y, r, w, c) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+  hands.lost = (hands.lost || []).filter(l => now - l.t < 900);
+  for (const l of hands.lost) { const a = 1 - (now - l.t) / 900; g.setLineDash([5, 6]); ring(l.aim.x * W, l.aim.y * H, 17 * z, 2.5, `rgba(${T.accentRGB},${a * .8})`); g.setLineDash([]); }
+  for (const h of hands.list()) {
+    if (!show(h)) continue; const x = h.aim.x * W, y = h.aim.y * H, c = clamp((h.gap - .22) / .6, 0, 1), k = charge?.(h) || 0, r = (h.pinched ? 8 : 10 + 11 * c) * z;
+    ring(x, y, r, 6.5 * z, "rgba(10,10,14,.75)"); if (h.pinched) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = T.accent; g.fill(); } else ring(x, y, r, 3 * z, T.accent);
+    if (k > 0) { const R = 27 * z; ring(x, y, R, 7 * z, "rgba(10,10,14,.7)"); ring(x, y, R, 4 * z, "rgba(255,255,255,.2)"); g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * 2 * Math.PI); g.strokeStyle = T.accent; g.lineWidth = 4.5 * z; g.stroke();
+      const s = label?.(h); if (s) { g.font = `600 ${Math.round(14 * z)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; const w = g.measureText(s).width + 22 * z, Y = y + R + 21 * z; g.beginPath(); g.roundRect(x - w / 2, Y - 13 * z, w, 26 * z, 13 * z); g.fillStyle = "rgba(14,14,20,.85)"; g.fill(); g.fillStyle = T.ink; g.fillText(s, x, Y); } }
+  }
+}
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function toggleFullscreen(el, onError) {
@@ -36,7 +56,7 @@ export function drawBar(g, items, aims, W, H) {
   g.fillStyle = "rgba(10,10,12,.5)"; g.fillRect(0, 0, W, BAR * H);
   g.font = `600 ${Math.round(clamp(W * .0135, 11, 19))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   for (const it of items) {
-    const hot = aims.some(p => hitRect(p, it, .008));
+    const hot = aims.some(p => barAt(p, items) === it);
     roundBox(g, it, W, H, 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
     g.fillStyle = hot || it.on ? T.accent : T.ink;
     g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W * .9);
@@ -60,7 +80,7 @@ export function drawMenu(g, tiles, aims, W, H, { title, titleY = .15, current, d
   g.fillStyle = T.accent; g.font = `600 ${Math.round(clamp(W * .02, 14, 30))}px system-ui`;
   g.fillText(title, W / 2, titleY * H);
   for (const t of tiles) {
-    const hot = aims.some(p => hitRect(p, t, .005)), cur = t.name === current;
+    const hot = aims.some(p => tileAt(p, tiles) === t), cur = t.name === current;
     roundBox(g, t, W, H, 16, hot ? `rgba(${T.accentRGB},.14)` : "rgba(255,255,255,.04)", hot || cur ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.12)");
     drawTile(g, t, { x: t.x0 * W, y: t.y0 * H, w: (t.x1 - t.x0) * W, h: (t.y1 - t.y0) * H, hot, cur });
   }
