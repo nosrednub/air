@@ -56,7 +56,7 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     if (!tracker) { el.textContent = "Start the camera to measure."; return; }
     const s = tracker.stats, cam = Math.round(s.age), aud = Math.round(audioMs());
     const notes = [];
-    if (s.fps && s.fps < 25) notes.push("Low frame rate: more light on your hands helps most.");
+    if (s.fps && s.fps < 25) notes.push(s.detect > 32 ? "This computer is busy. Closing other tabs and apps will help." : "Low frame rate. More light on your hands helps most.");
     if (aud > 80) notes.push("Your speakers add a long delay. Bluetooth does this; try wired or built-in sound.");
     el.innerHTML = `<b>${s.fps} fps</b> · camera and tracking ${cam} ms · sound output ${aud} ms${notes.length ? `<br>${notes.join(" ")}` : ""}`;
     $("fsBtn").textContent = isFull() ? "Exit full screen" : "Full screen";

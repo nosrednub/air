@@ -54,14 +54,19 @@ function inWorker() {
   return new Promise((ok, no) => {
     if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") return no(new Error("not supported"));
     const w = new Worker(new URL("./tracker-worker.js", import.meta.url));
-    const d = { where: "worker", onresult: null, detect(video, ts, meta) { createImageBitmap(video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts, meta }, [bitmap])).catch(() => {}); } };
+    // One frame in flight at a time. If the camera outruns the tracker, frames in between are skipped and the
+    // newest goes next; queueing them instead would make a slow computer fall further and further behind.
+    let flying = false, latest = null;
+    const send = f => { flying = true; createImageBitmap(f.video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts: f.ts, meta: f.meta }, [bitmap])).catch(landed); };
+    const landed = () => { flying = false; if (latest) { const f = latest; latest = null; send(f); } };
+    const d = { where: "worker", onresult: null, detect(video, ts, meta) { flying ? latest = { video, ts, meta } : send({ video, ts, meta }); } };
     const timer = setTimeout(() => { w.terminate(); no(new Error("timed out")); }, 25000);
     w.onerror = e => { clearTimeout(timer); w.terminate(); no(new Error(e.message || "worker error")); };
     w.onmessage = ({ data }) => {
       if (data.type === "ready") { clearTimeout(timer); d.delegate = data.delegate; ok(d); }
       else if (data.type === "failed") { clearTimeout(timer); w.terminate(); no(new Error(data.message)); }
-      else if (data.type === "result") d.onresult?.(data, data.meta, data.ms);
-      else if (data.type === "error") console.warn("tracker:", data.message);
+      else if (data.type === "result") { landed(); d.onresult?.(data, data.meta, data.ms); }
+      else if (data.type === "error") { landed(); console.warn("tracker:", data.message); }
     };
     w.postMessage({ type: "init", ...SOURCES });
   });

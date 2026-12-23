@@ -1,7 +1,7 @@
 // Runs MediaPipe hand tracking off the main thread, so a ~20 ms detection never freezes the drawing.
 // Deliberately a classic (non-module) worker: MediaPipe's WASM loader needs importScripts(), which module
 // workers don't have. The ES-module bundle still loads through dynamic import().
-let landmarker = null, pending = null, busy = false;
+let landmarker = null;
 
 async function init({ bundle, wasm, model }) {
   const { HandLandmarker, FilesetResolver } = await import(bundle);
@@ -16,17 +16,13 @@ async function init({ bundle, wasm, model }) {
   return delegate;
 }
 
-function run() {
-  if (busy || !pending) return;
-  busy = true;
-  const { bitmap, ts, meta } = pending; pending = null;
+function detect({ bitmap, ts, meta }) {
   const t0 = performance.now();
   try {
     const r = landmarker.detectForVideo(bitmap, ts);
     postMessage({ type: "result", landmarks: r.landmarks, worldLandmarks: r.worldLandmarks, handedness: r.handedness || r.handednesses, meta, ms: performance.now() - t0 });
   } catch (e) { postMessage({ type: "error", message: String(e?.message || e) }); }
-  bitmap.close(); busy = false;
-  if (pending) run();
+  bitmap.close();
 }
 
 onmessage = async ({ data }) => {
@@ -34,7 +30,6 @@ onmessage = async ({ data }) => {
     try { postMessage({ type: "ready", delegate: await init(data) }); }
     catch (e) { postMessage({ type: "failed", message: String(e?.message || e) }); }
   } else if (data.type === "frame") {
-    pending?.bitmap.close();                                // only the newest frame matters
-    pending = data; run();
+    detect(data);                                           // the page sends one frame at a time
   }
 };
