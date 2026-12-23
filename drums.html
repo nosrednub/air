@@ -165,6 +165,7 @@ const bar = () => !guide?.ready() ? [] : layoutBar([
 const palette = new Palette(() => [
   { id: "kits", cap: "Kit", w: .15, cell: .16, value: kit, options: KIT_NAMES.map(v => ({ v, label: v })), pick: v => loadKit(v) },
   { id: "groove", cap: "Beat", w: .11, value: groove, options: GROOVE_NAMES.map(v => ({ v, label: v })), pick: v => setGroove(v) },
+  ...(groove === "Off" ? [] : [{ id: "tempo", cap: "Tempo", w: .07, cell: .09, value: +$("bpm").value, label: $("bpm").value, options: [70, 80, 90, 96, 104, 112, 120, 132, 144, 160].map(v => ({ v, label: v })), pick: v => { $("bpm").value = v; $("bpm").dispatchEvent(new Event("input")); } }]),
 ]);
 /** What to try next, along the bottom. */
 function tips() {
@@ -172,10 +173,12 @@ function tips() {
   return layoutTips(mode === "edit" ? [{ move: "Pinch a drum", does: "move it", lesson: "move" }, { move: "Pinch the dot on its rim", does: "resize it", lesson: "size" }]
     : [{ move: "Flick down over a drum", does: "hit it", lesson: "hit", on: p > 0 }, { move: "Flick faster", does: "louder", lesson: "loud", level: p }, { move: "Pinch Kit or Beat", does: "change them as you play", lesson: "beat", on: palette.open }, { move: "Pinch Edit kit", does: "move or resize drums", lesson: "move" }], { y: .932, h: .06 });
 }
+/** Tips sit where you play, so a hand has to be resting on one to press it. */
+const calm = h => h === mouse || Math.hypot(h.palmVel?.x || 0, h.palmVel?.y || 0) < .25 && performance.now() - did.at > 1200;
 function press(p, by) {
   if (guide?.press(p.x, p.y)) return true;
   const b = barAt(p, bar()); if (palette.press(p, by, bar(), b)) return true;
-  if (!b) { const t = tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
+  if (!b) { const t = calm(by) && tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
   ({ mode: () => setMode(), moves: () => guide.toggle(), learn: () => guide.open(true), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
   return true;
 }

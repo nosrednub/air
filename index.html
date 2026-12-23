@@ -162,7 +162,7 @@ function play(t) {
   if (!synth || A.ctx.state !== "running") return;
   const pair = now.harmony > .02, chord = pair ? [now.midi, now.second] : [now.midi], gains = [1, .8 * now.harmony], far = pair ? now.second : above(now.midi, 4);
   synth.setEcho(S.echo);
-  arpNotes = now.arp ? [now.midi, far, now.midi + 12, far + 12, now.midi + 12, far] : null; if (arpNotes) gains.fill(0);
+  arpNotes = now.arp ? [now.midi, far, now.midi + 12, far + 12, now.midi + 12, far] : null; if (arpNotes) gains.fill(0, 1);
   now.chord = chord.map((m, i) => ({ midi: m, l: i ? now.harmony : 1 }));
   const out = chord.map((m, i) => ({ hz: noteHz(m), level: (keys ? now.vel : level) * gains[i] })); let hit = false;
   if (keys) { if (vel) { hit = true; synth.tap(out.filter(o => o.level > .03), now.bright); } }

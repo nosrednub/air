@@ -284,10 +284,12 @@ function tips() {
     : [{ move: "Sweep through a chord", does: "strum it", lesson: "strum", on: p > 0 }, { move: "Sweep faster", does: "louder", lesson: "loud", level: p }, { move: "Pinch Chords or Sound", does: "change them as you play", lesson: "sets", on: palette.open }, { move: "Pinch Edit strings", does: "move or make strings", lesson: "stretch" }]);
 }
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
+/** Tips sit where you play, so a hand has to be resting on one to press it. */
+const calm = h => h === mouse || Math.hypot(h.palmVel?.x || 0, h.palmVel?.y || 0) < .25 && performance.now() - did.at > 1200;
 function press(p, by) {
   if (guide?.press(p.x, p.y)) return true;
   const b = barAt(p, bar()); if (palette.press(p, by, bar(), b)) return true;
-  if (!b) { const t = tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
+  if (!b) { const t = calm(by) && tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
   ({ mode: () => setMode(), undo: history.undo, clear, moves: () => guide.toggle(), learn: () => guide.open(true), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
@@ -309,7 +311,7 @@ stage.addEventListener("pointermove", e => {
   m.tip = p; m.t = e.timeStamp;
   if (m.prev && mode === "play" && !palette.over(m.aim, bar())) strum(m);
 });
-for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, e => { if (mouse.pinched) { drop(mouse); mouse.pinched = false; } if (e.pointerType === "touch") mouse.tip = mouse.aim = null; });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, e => { if (mouse.aim) palette.release(mouse, bar()); if (mouse.pinched) { drop(mouse); mouse.pinched = false; } if (e.pointerType === "touch") mouse.tip = mouse.aim = null; });
 stage.addEventListener("pointerleave", () => { if (!mouse.pinched) mouse.tip = mouse.aim = null; });
 
 // ---------- controls ----------

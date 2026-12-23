@@ -19,7 +19,7 @@ export class Palette {
     const n = w.options.length, cols = w.cols || (n <= 5 ? 1 : n <= 10 ? 2 : n <= 15 ? 3 : 4), rows = Math.ceil(n / cols), cw = w.cell || .125, g = .008, ch = Math.min(.1, (.84 - BAR - g * rows) / rows), all = cols * cw + (cols - 1) * g, x = clamp((b.x0 + b.x1 - all) / 2, .012, .988 - all);
     return w.options.map((o, i) => { const c = i % cols, r = Math.floor(i / cols), x0 = x + c * (cw + g), y0 = BAR + .016 + r * (ch + g); return { ...o, i, x0, x1: x0 + cw, y0, y1: y0 + ch, cur: o.v === w.value }; });
   }
-  cell(p, cells) { let best = null, d = .012; for (const c of cells) { const k = Math.hypot(Math.max(c.x0 - p.x, 0, p.x - c.x1), Math.max(c.y0 - p.y, 0, p.y - c.y1)); if (k < d) { d = k; best = c; } } return best; }
+  cell(p, cells) { if (!p) return null; let best = null, d = .012; for (const c of cells) { const k = Math.hypot(Math.max(c.x0 - p.x, 0, p.x - c.x1), Math.max(c.y0 - p.y, 0, p.y - c.y1)); if (k < d) { d = k; best = c; } } return best; }
   take(c, bar) { this.box = this.edges(bar); this.took = performance.now(); const w = this.wells().find(w => w.id === this.id); this.close(); this.did++; w?.pick(c.v); }
   /** Something was pinched at p. button: the bar button there, if any. Returns true if the palette used it. */
   press(p, owner, bar, button) {
