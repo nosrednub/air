@@ -61,7 +61,7 @@ function inWorker() {
     const send = f => { flying = true; grab(f.video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts: f.ts, meta: f.meta }, [bitmap])).catch(landed); };
     const landed = () => { flying = false; if (latest) { const f = latest; latest = null; send(f); } };
     const d = { where: "worker", onresult: null, detect(video, ts, meta) { flying ? latest = { video, ts, meta } : send({ video, ts, meta }); } };
-    const timer = setTimeout(() => { w.terminate(); no(new Error("timed out")); }, 25000);
+    const timer = setTimeout(() => { w.terminate(); no(new Error("timed out")); }, phone.on ? 90000 : 25000);      // a phone's first download can be slow, and the main thread is a poor second best
     w.onerror = e => { clearTimeout(timer); w.terminate(); no(new Error(e.message || "worker error")); };
     w.onmessage = ({ data }) => {
       if (data.type === "ready") { clearTimeout(timer); d.delegate = data.delegate; ok(d); }

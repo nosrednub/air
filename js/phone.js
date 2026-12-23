@@ -121,6 +121,7 @@ export function setupPhone(session, { stream, reopen, sound, clear }) {
   setInterval(() => {
     stayAwake(!!stream() && !document.hidden); if (!stream() || document.hidden || !session.live()) { still = 0; return; }
     still = video.currentTime === at ? still + 1 : 0; at = video.currentTime;
+    if (sounds && sounds.state !== "running" && prompt?.hidden !== false) wake();
     if (track()?.readyState === "ended" || still >= 5) again(); else if (still >= 2) video.play().catch(() => {});
     // too slow to use 60 pictures a second: ask for 30, which are brighter and make less heat
     if (!eased && phone.on && session.stats()?.detect > 24 && session.stats().fps) { eased = true; const { width, height } = track()?.getSettings?.() || {}; if (width) track().applyConstraints({ width: { ideal: width }, height: { ideal: height }, resizeMode: { ideal: "none" }, frameRate: { ideal: 30 } }).catch(() => {}); }      // the size it already is, or some browsers crop to the one first asked for
