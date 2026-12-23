@@ -2,7 +2,8 @@
 // screen, the live latency readout, and the hand-motion recorder used to tune gesture detection.
 import { openCamera, closeCamera, loadDetector, runTracker } from "./hands.js";
 import { toggleFullscreen, isFull, makeStatus } from "./ui.js";
-import { phone, setupPhone, toView, cameraWish } from "./phone.js";
+import { phone, touch, setupPhone, toView, cameraWish } from "./phone.js";
+import { makeAudio } from "./audio.js";
 
 const $ = id => document.getElementById(id);
 
@@ -43,7 +44,7 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
   const fullscreen = () => { audio().catch(() => {}); toggleFullscreen(phone.on ? document.documentElement : wrap, m => st.set(m, "err")); };
   $("startBtn").addEventListener("click", startCamera);
   $("stopBtn").addEventListener("click", stopCamera);
-  $("fsBtn").addEventListener("click", fullscreen); $("movesBtn").addEventListener("click", () => session.guide?.toggle());
+  $("fsBtn").addEventListener("click", fullscreen); $("setBtn").addEventListener("click", () => session.guide?.settings());
   addEventListener("keydown", e => {
     if (e.target.closest?.("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.key.toLowerCase() === "f") fullscreen(); if (e.key === "Escape") session.guide?.escape(); if (e.key.toLowerCase() === "m") session.guide?.toggle();
@@ -68,7 +69,7 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
   const round = v => Math.round(v * 1e4) / 1e4;
   function record(res, t) {
     if (!rec) return;
-    rec.frames.push({ t: Math.round(t * 10) / 10, hands: (res.landmarks || []).map((l, i) => ({ l: l.map(p => [round(p.x), round(p.y), round(p.z)]), w: res.worldLandmarks?.[i]?.map(p => [round(p.x), round(p.y), round(p.z)]) })) });
+    rec.frames.push({ t: Math.round(t * 10) / 10, hands: (res.landmarks || []).map((l, i) => ({ s: (res.handedness || res.handednesses)?.[i]?.[0]?.score, l: l.map(p => [round(p.x), round(p.y), round(p.z)]), w: res.worldLandmarks?.[i]?.map(p => [round(p.x), round(p.y), round(p.z)]) })) });
   }
   const btn = $("recBtn");
   btn?.addEventListener("click", () => {
@@ -87,6 +88,10 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     };
     tick();
   });
+
+  // Arrived from another instrument with the camera on: carry on without going back to the mouse.
+  let go = false; try { go = sessionStorage.getItem("airGo") === "1"; sessionStorage.removeItem("airGo"); } catch {}
+  if (go) setTimeout(async () => { await startCamera(); setInterval(() => { const s = makeAudio.ctx?.state; if (!touch && tracker && s && s !== "running") st.set("Click or press any key once to turn the sound on.", "err"); }, 2500); });
 
   const session = {
     guide: null, status: st.set, toast: () => st.toast, live: () => !!tracker, streaming: () => !!stream, stats: () => tracker?.stats, startCamera, fullscreen,

@@ -38,18 +38,12 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
 .library header h2 { flex: 1; } .library header .btn { min-height: 46px; padding: 0 18px; }
 .lib-grid { display: block; } .lib-grid section { margin-bottom: 16px; } .lib-grid h3 { font-size: 16px; } .library .move { width: calc(50% - 5px); font-size: 17px; padding: 8px 8px 12px; } .library .move canvas { height: 84px; }
 
-/* settings */
-.sheet { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #14151b; padding: var(--t) var(--r) 0 var(--l); }
-.sheet header { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; } .sheet h2 { margin: 0; font-size: 24px; font-weight: 650; }
-.sheet-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 18px calc(var(--b) + 24px); }
-.sheet-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; } .sheet-row .btn { flex: 1; }
-.sheet .dock { display: block; justify-items: stretch; margin-top: 18px; } .sheet .line { display: grid; gap: 16px; justify-content: stretch; } .sheet .field { flex-wrap: wrap; width: 100%; } .live .sheet :is(#instruments, .field:has(#feels, #scale, #presets, #kits, #grooves)) { display: flex; } .live .sheet :is(#modeBtn, #clearBtn) { display: block; }
-.sheet .midi summary { justify-content: center; } .sheet .home { margin-top: 18px; } .sheet .field > :is(span, label) { flex: 0 0 100%; font-size: 15px; }
-.sheet .seg { display: flex; width: 100%; } .sheet .seg .btn { flex: 1 1 auto; min-height: 46px; padding: 0 14px; font-size: 16px; } #instruments { margin-bottom: 16px; }
-.sheet select { width: 100%; min-height: 48px; font-size: 17px; } .sheet input[type=range] { width: 100%; height: 36px; margin: 0; } .sheet .dock .line > .btn { justify-self: stretch; }
-.sheet details.pop:not(.midi) { display: none; }                      /* its contents are shown outright, below */
-.sheet .pop-in { position: static; width: auto; padding: 0; margin-top: 18px; background: none; box-shadow: none; } .sheet .pop-in label { font-size: 15px; } .sheet .check { min-height: 44px; } .sheet .help { font-size: 15px; } .sheet .rec > summary { font-size: 16px; padding: 10px 0; }
-.sheet .midi .pop-in { padding: 14px; border-radius: 14px; background: #20212a; }
+/* settings: the same panel as on a computer, in one column upright and two sideways */
+.no-midi .tabs a[href="control.html"] { display: none; }
+.sheet header { margin: -14px -14px 0; padding: 14px 14px 10px; background: #0f1017; display: flex; flex-wrap: wrap; align-items: center; } .sheet header .tabs { flex: 1 0 100%; order: 5; } .sheet header .tabs a { padding: 11px 0; font-size: 16px; } .sheet header [data-do=close] { min-width: 92px; }
+.sheet .dock { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; } .sheet section { padding: 12px 14px 16px; min-width: 0; } .sheet section.wide { grid-column: auto; }
+.sheet .seg { display: flex; flex-wrap: wrap; justify-self: stretch; border-radius: 26px; } .sheet .seg .btn { flex: 1 1 auto; padding: 0 12px; } .stepper b { font-size: 16px; } .pick { grid-template-columns: 66px minmax(0, 1fr); }
+.sheet .rec > summary { margin: 0; padding: 12px 0; } .sheet .help { font-size: 15px; line-height: 1.35; }
 
 .tapsound { position: fixed; z-index: 40; left: 50%; top: 44%; translate: -50% -50%; width: min(320px, 84vw); min-height: 84px; border: 0; border-radius: 24px; background: var(--accent); color: var(--accent-ink); font-size: 20px; font-weight: 600; box-shadow: 0 18px 60px rgba(0, 0, 0, .7); }
 
@@ -62,5 +56,5 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
   .welcome { padding-top: calc(var(--t) + 64px); } .welcome h2 { font-size: 21px; margin-bottom: 6px; } .moves { gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; } .welcome .move { width: 23%; font-size: 14px; } .welcome .move canvas { height: clamp(40px, 20vh, 90px); } .prop { margin-bottom: 8px; font-size: 15px; max-width: none; } .welcome-note { margin-top: 6px; }
   .btn.big, .welcome-go .btn:not(.big) { min-height: 50px; } .tabs a { padding: 9px 0; } body:has(.welcome:not([hidden])) .top { top: calc(var(--t) + 6px); }
   .library .move { width: calc(25% - 8px); font-size: 16px; } .library header p { flex: 1; order: 0; } .library header h2 { flex: none; }
-  .sheet-body { padding-left: 24px; padding-right: 24px; } .sheet .line { grid-template-columns: 1fr 1fr; } .sheet .field.grow, .sheet .field:has(#grooves, #kits) { grid-column: 1 / -1; }
+  .sheet .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sheet section.wide { grid-column: 1 / -1; } .sheet header .tabs { flex: 1; order: 0; }
 }

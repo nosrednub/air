@@ -4,19 +4,19 @@
 <meta charset="UTF-8">
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Play the Drums · Air Instruments</title>
+<title>Air · Drums</title>
 <meta name="description" content="Play a drum kit in the air with your hands and a webcam.">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/phone.css" media="(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)">
 <link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="icons/touch-180.png"><meta name="theme-color" content="#111218">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air Instruments">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Air">
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="brand" href="index.html">Air Instruments</a>
-    <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html">Strings</a><a href="drums.html" class="on" aria-current="page">Drums</a></nav>
-    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Tutorial</button><button id="fsBtn" class="btn small">Full screen</button></div>
+    <a class="brand" href="index.html">Air</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html">Strings</a><a href="drums.html" class="on" aria-current="page">Drums</a><a href="control.html">Control</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
     <h1 class="sr">Play the drums</h1>
@@ -24,17 +24,13 @@
       <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
     </div>
     <div class="dock">
-      <div class="line">
-        <div class="field"><span>Kit</span><div class="seg" id="kits" role="group" aria-label="Kit"></div></div>
-        <div class="field"><span>Beat</span><div class="seg" id="grooves" role="group" aria-label="Backing beat"></div></div>
-        <div class="field"><label for="bpm">Tempo <b id="bpmV"></b></label><input id="bpm" type="range" min="60" max="160" step="1" value="96"></div>
-        <button id="modeBtn" class="btn small">Edit kit</button><button id="undoBtn" class="btn small">Undo</button><button id="resetBtn" class="btn small">Reset</button>
-        <details class="pop"><summary class="btn small">Sound</summary><div class="pop-in">
-          <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.85"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.16"><label for="sens">Hit sensitivity</label><input id="sens" type="range" min="0.6" max="1.8" step="0.05" value="1">
-          <div id="latency" class="help"></div>
-          <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="8 snare hits"><button id="recBtn" class="btn small">Record 10 seconds</button></details>
-        </div></details>
-      </div>
+      <section class="wide"><h3>Kit</h3><div class="seg" id="kits" role="group" aria-label="Kit"></div><div class="row"><button id="modeBtn" class="btn">Edit kit</button><button id="undoBtn" class="btn">Undo</button><button id="resetBtn" class="btn">Reset</button></div></section>
+      <section><h3>Beat</h3><div class="seg" id="grooves" role="group" aria-label="Backing beat"></div><label for="bpm">Tempo <b id="bpmV"></b></label><input id="bpm" type="range" min="60" max="160" step="1" value="96"></section>
+      <section><h3>Sound</h3><label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.85"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.16"><label for="sens">Hit sensitivity</label><input id="sens" type="range" min="0.6" max="1.8" step="0.05" value="1"></section>
+      <section><h3>Camera</h3>
+        <div id="latency" class="help"></div>
+        <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="8 snare hits"><button id="recBtn" class="btn">Record 10 seconds</button></details>
+      </section>
     </div>
     <p id="status" class="sr" role="status"></p>
   </main>
@@ -181,17 +177,17 @@ function onDrag(h) { if (mode === "edit") drag(h); }
 function onDrop(h) { if (h.grab?.kind === "ui") h.grab = null; else drop(h); }
 function onLost(h) { drop(h); }
 
-const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
+const bar = () => !guide?.ready() ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit kit" : "Done editing", w: .125, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "kits", label: kit, w: .16, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 },
   { id: "groove", label: groove === "Off" ? "Beat: off" : `Beat: ${groove}`, w: .15, on: groove !== "Off" },
-], [{ id: "moves", label: guide?.active() ? "End lesson" : "Tutorial", w: .1, on: guide?.active() }, fullscreenButton()]);
+], [guide?.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
 const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76 });
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tileAt(p, tiles()); menuOpen = false; if (t) loadKit(t.name); return true; }
-  const b = barAt(p, bar()); if (phonePress(b, status)) return true; if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
+  const b = barAt(p, bar()); if (phonePress(b)) return true; if (!b) return false;
+  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), moves: () => guide.toggle(), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {

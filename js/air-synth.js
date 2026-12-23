@@ -1,4 +1,4 @@
-// The instruments behind Play the Air. Each is a small patch of oscillators, noise and filters with up to four
+// The instruments behind Melody. Each is a small patch of oscillators, noise and filters with up to four
 // voices: the melody, plus harmonies above it. All share a chorus, a stereo echo and the room.
 import { noteHz } from "./audio.js";
 import { Piano } from "./piano.js";
@@ -29,7 +29,8 @@ export const INSTRUMENTS = {
     build(v) { const s = v.shaper(1.6), f = v.filter("lowpass", 1200, 5), a = [-19, -11, -4, 5, 12, 20].map(d => v.osc("sawtooth", d, .17, f)), sub = v.osc("square", -1200, .1, f); f.connect(s); s.connect(v.out); return (p, g) => { a.forEach(o => g(o.frequency, p.hz)); g(sub.frequency, p.hz); g(f.frequency, Math.min(15000, expo(300, 9500, p.bright) + p.hz)); }; } },
   "Deep bass": { attack: .02, release: .12, chorus: .1, gain: 0.36, vib: 0, octave: -1, about: "Round and low",
     build(v) { const s = v.shaper(2.2), f = v.filter("lowpass", 400, 3), a = v.osc("sine", 0, .75, s), b = v.osc("sawtooth", 4, .3, f), c = v.osc("square", -5, .16, f); f.connect(s); s.connect(v.out); return (p, g) => { g(a.frequency, p.hz); g(b.frequency, p.hz); g(c.frequency, p.hz); g(f.frequency, expo(140, 2600, p.bright) + p.hz); }; } },
-  "Piano": { struck: "piano", chorus: 0, gain: .55, about: "Strikes a key each time you cross a line" },
+  "Piano": { struck: "piano", tapped: true, chorus: 0, gain: .62, about: "Tap your fingers down to strike a key, harder for louder" },
+  "Dulcimer": { struck: "dulcimer", chorus: 0, gain: .55, about: "Small hammers on strings, one for each line you cross" },
   "Harp": { struck: "string", chorus: .06, gain: 2.2, about: "Plucks a string each time you cross a line" },
   "Bells": { struck: true, chorus: .2, gain: .62, octave: 1, about: "Rings each time you cross a line" },
 };
@@ -42,6 +43,7 @@ export const INSTRUMENT_NAMES = Object.keys(INSTRUMENTS);
 const BODIES = {
   cello: { low: [[98, .2, .06], [178, .3, .05], [215, .28, .05], [302, .24, .04], [410, .3, .035], [560, .32, .03]], from: 650, to: 5200, hill: 1900, dry: .3 },
   violin: { low: [[275, .3, .05], [405, .25, .04], [460, .42, .035], [545, .4, .03], [700, .3, .03]], from: 850, to: 9000, hill: 2700, dry: .3 },
+  piano: { low: [[62, .1, .09], [98, .12, .08], [140, .13, .07], [196, .13, .06], [265, .12, .05], [350, .1, .045]], from: 420, to: 6500, hill: 1100, dry: 1.7 },
   section: { low: [[105, .14, .05], [190, .2, .045], [280, .24, .04], [440, .28, .035], [540, .28, .03]], from: 600, to: 7500, hill: 2300, dry: .3 },
 };
 function bodyImpulse(ctx, kind) {
@@ -67,7 +69,8 @@ export class AirSynth {
     const L = c.createDelay(1.5), R = c.createDelay(1.5), fb = c.createGain(), lp = c.createBiquadFilter(), pl = c.createStereoPanner(), pr = c.createStereoPanner();
     L.delayTime.value = R.delayTime.value = .33; fb.gain.value = .46; lp.frequency.value = 2600; pl.pan.value = -.7; pr.pan.value = .7;
     this.echo.connect(L); L.connect(pl); L.connect(R); R.connect(pr); R.connect(lp); lp.connect(fb); fb.connect(L); pl.connect(A.bus); pr.connect(A.bus);
-    this.bodies = {}; this.harp = new AudioWorkletNode(c, "strings", { numberOfInputs: 0, outputChannelCount: [2] }); const hg = c.createGain(); hg.gain.value = INSTRUMENTS.Harp.gain; this.harp.connect(hg); hg.connect(this.mix); this.pluckId = 0; const pg = c.createGain(); pg.gain.value = INSTRUMENTS.Piano.gain; pg.connect(this.mix); this.piano = new Piano(c, pg);
+    this.bodies = {}; this.harp = new AudioWorkletNode(c, "strings", { numberOfInputs: 0, outputChannelCount: [2] }); const hg = c.createGain(); hg.gain.value = INSTRUMENTS.Harp.gain; this.harp.connect(hg); hg.connect(this.mix); this.pluckId = 0; this.hand = [];
+    this.hammered = {}; for (const [kind, name] of [["piano", "Piano"], ["dulcimer", "Dulcimer"]]) Object.defineProperty(this.hammered, kind, { get: () => (this["_" + kind] ||= (() => { const g = c.createGain(); g.gain.value = INSTRUMENTS[name].gain; g.connect(kind === "piano" ? this.into({ bowed: "piano" }) : this.mix); return new Piano(c, g, kind); })()) });
     this.analyser = c.createAnalyser(); this.analyser.fftSize = 1024; this.mix.connect(this.analyser);
     const n = this.noiseBuffer = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -108,10 +111,13 @@ export class AirSynth {
     }, 12);
     return { at: () => (this.ctx.currentTime - born) % length, stop: () => { clearInterval(id); voices.forEach(v => v.stop(.5)); } };
   }
+  /** Piano: strikes the hand's notes together, letting go of the ones before, the way fingers move from chord to chord. */
+  tap(notes, bright) { this.release(.45); this.hand = notes.map(n => this.strike(n.hz, n.level, bright)); }
+  release(sec = .2) { this.hand.forEach(id => this.hammered.piano.stop(id, sec)); this.hand = []; }
   /** One bell: two-operator FM, whose overtones fade faster than its body, like struck glass. */
   strike(hz, level, bright, when = 0, patch = this.patch) {
     const c = this.ctx, t = Math.max(when, c.currentTime); this.midi?.hit("s" + this.pluckId++ % 24, hz, Math.min(1, level), { sec: .6, at: performance.now() + (t - c.currentTime) * 1000 }); hz *= Math.pow(2, patch.octave || 0);
-    if (patch.struck === "piano") { this.piano.play("p" + this.pluckId++ % 24, hz, Math.min(1, level * (.45 + .55 * bright)), { at: t, pan: Math.max(-.5, Math.min(.5, Math.log2(hz / 330) * .25)) }); return; }
+    if (typeof patch.struck === "string" && this.hammered[patch.struck]) { const id = "p" + this.pluckId++ % 24, real = patch.tapped; this.hammered[patch.struck].play(id, hz, Math.min(1, real ? level : level * (.45 + .55 * bright)), { at: t, tone: bright, pan: Math.max(-.5, Math.min(.5, Math.log2(hz / 330) * (real ? .16 : .25))) }); return id; }
     if (patch.struck === "string") { this.harp.port.postMessage({ type: "pluck", id: "h" + this.pluckId++ % 24, f: hz, vel: Math.min(1, level * (.6 + .4 * bright)), pos: .42 - .26 * bright, pan: Math.max(-.7, Math.min(.7, Math.log2(hz / 330) * .4)), sustain: .8, at: t }); return; }
     const out = c.createGain(), pan = c.createStereoPanner(), dur = Math.min(5, 3.2 * Math.pow(440 / hz, .3)); pan.pan.value = (Math.random() - .5) * .5;
     out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(level * patch.gain * .7, t + .004); out.gain.setTargetAtTime(0, t + .006, dur * .28); out.connect(pan); pan.connect(this.mix);

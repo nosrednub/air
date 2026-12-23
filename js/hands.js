@@ -18,6 +18,7 @@ export const TUNE = {
   PINCH_ON: 0.34, PINCH_OFF: 0.50,
   PINCH_FRAMES: 2,         // frames the fingers must be together (one blurry frame can fake a pinch)
   LOST_MS: 280,            // hand unseen this long → gone; shorter gaps are bridged
+  SURE: .8, NEW_FRAMES: 3, // a new hand must look like one this strongly, this many frames running, before it counts
   MATCH_DIST: 0.32,        // a detection this close to where a hand should be is that hand
 };
 export const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
@@ -77,7 +78,7 @@ async function onMain() {
   const files = await FilesetResolver.forVisionTasks(SOURCES.wasm);
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: SOURCES.model, delegate }, runningMode: "VIDEO", numHands: 2,
-    minHandDetectionConfidence: .5, minHandPresenceConfidence: .4, minTrackingConfidence: .4,
+    minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,      // any looser and a face with glasses can pass for a hand
   });
   const lm = await make("GPU").catch(() => make("CPU"));
   return { where: "main", onresult: null, detect(video, ts, meta) { const t0 = performance.now(), r = lm.detectForVideo(video, ts); this.onresult?.(r, meta, performance.now() - t0); } };
@@ -147,7 +148,7 @@ export class PointFilter {
  */
 export class Hands {
   constructor(stage, cb = {}) {
-    this.stage = stage; this.all = {}; this.next = 1;
+    this.stage = stage; this.all = {}; this.next = 1; this.maybe = []; this.gone = [];
     this.cb = { onMove() {}, onPinch() {}, onDrag() {}, onDrop() {}, onLost() {}, ...cb };
   }
   ar() { return this.stage.clientHeight / this.stage.clientWidth || .5625; }
@@ -166,7 +167,7 @@ export class Hands {
       const palm = { x: (pts[0].x + pts[5].x + pts[9].x + pts[17].x) / 4, y: (pts[0].y + pts[5].y + pts[9].y + pts[17].y) / 4 };
       const size = Math.max(.02, this.dist(pts[0], pts[9]), this.dist(pts[5], pts[17]) * 1.15);   // second term: palm seen edge-on lengthwise
       if (found.some(f => this.dist(f.palm, palm) < Math.max(f.size, size) * .5)) return;            // same hand reported twice
-      found.push({ pts, palm, size, world: res.worldLandmarks?.[i] });
+      found.push({ pts, palm, size, world: res.worldLandmarks?.[i], score: (res.handedness || res.handednesses)?.[i]?.[0]?.score ?? null });
     });
     // pair each detection with the nearest hand, looking where that hand was heading
     const pairs = [];
@@ -177,11 +178,23 @@ export class Hands {
     pairs.sort((a, b) => a.d - b.d);
     const usedH = new Set(), usedF = new Set();
     for (const { h, i, d } of pairs) {
-      if (d > TUNE.MATCH_DIST || usedH.has(h) || usedF.has(i)) continue;
+      if (d > TUNE.MATCH_DIST || usedH.has(h) || usedF.has(i) || (d > .12 && found[i].score != null && found[i].score < .7)) continue;      // a shaky sighting some way off is more likely a face than this hand
       usedH.add(h); usedF.add(i); this.follow(h, found[i], t);
     }
-    found.forEach((f, i) => { if (!usedF.has(i)) this.add(f, t); });
+    this.meet(found.filter((f, i) => !usedF.has(i)), t);
     this.prune(t);
+  }
+  /** Faces, especially with glasses, are sometimes taken for hands, but only briefly and doubtfully. So a newcomer has to look like a hand
+   *  for a few frames first. One turning up where a hand has just been lost is let straight back in. */
+  meet(list, t) {
+    this.gone = this.gone.filter(g => t - g.t < 700); const next = [];
+    for (const f of list) {
+      if (f.score == null || this.gone.some(g => this.dist(g.palm, f.palm) < .2 && f.score > .7)) { this.add(f, t); continue; }
+      if (f.score < TUNE.SURE || f.size < .03) continue;
+      const seen = this.maybe.find(m => t - m.t < 200 && this.dist(m.palm, f.palm) < .15), n = (seen?.n || 0) + 1;
+      n >= TUNE.NEW_FRAMES ? this.add(f, t) : next.push({ palm: f.palm, t, n });
+    }
+    this.maybe = next;
   }
   add(f, t) {
     const h = { id: "h" + this.next++, t, dt: 0, palmVel: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, stickVel: { x: 0, y: 0 }, speed: 0, closed: 0, pinched: false, filter: new PointFilter(), fresh: true };
@@ -196,6 +209,7 @@ export class Hands {
     h.lastVel = h.vel; h.lastStickVel = h.stickVel;
     h.vel = v(prev.tip, h.tip); h.stickVel = v(prev.stick, h.stick); h.palmVel = v(prev.palm, h.palm);
     h.speed = Math.hypot(h.vel.x, h.vel.y);
+    if (f.score != null) { h.sure = mix(h.sure ?? 1, f.score, .12); if (h.sure < .6) { this.cb.onLost(h); delete this.all[h.id]; return; } }      // doubtful for a while: it wasn't a hand
     this.pinchState(h);
     this.cb.onMove(h);
   }
@@ -232,7 +246,7 @@ export class Hands {
       this.cb.onDrop(h); h.held = null;
     } else { h.held = { ...h.aim }; this.cb.onDrag(h); }
   }
-  prune(t) { for (const h of this.list()) if (t - h.t > TUNE.LOST_MS) { (this.lost ||= []).push({ aim: h.aim, t: performance.now() }); this.cb.onLost(h); delete this.all[h.id]; } }
+  prune(t) { for (const h of this.list()) if (t - h.t > TUNE.LOST_MS) { (this.lost ||= []).push({ aim: h.aim, t: performance.now() }); this.gone.push({ palm: h.palm, t }); this.cb.onLost(h); delete this.all[h.id]; } }
   clear() { for (const h of this.list()) { this.cb.onLost(h); delete this.all[h.id]; } }
 }
 

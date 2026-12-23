@@ -1,6 +1,6 @@
 {
-  "name": "Air Instruments",
-  "short_name": "Air Instruments",
+  "name": "Air",
+  "short_name": "Air",
   "description": "A synth, guitar strings and a drum kit you play in the air with your hands.",
   "start_url": "./index.html",
   "scope": "./",

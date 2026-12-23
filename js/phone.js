@@ -1,8 +1,7 @@
-// Everything a phone needs that a computer doesn't: the picture fills the screen, settings live in a sheet, the screen stays
-// awake, and the sound and camera come back after a call or a trip to another app. Nothing here acts on a computer.
+// Everything a phone needs that a computer doesn't: the picture fills the screen, the screen stays awake, and the sound and camera come back after a call or a trip to another app. Nothing here acts on a computer.
 
 const small = matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 500px)");      // the same test loads css/phone.css
-const touch = matchMedia("(pointer: coarse)").matches;                                                                  // phones and tablets
+export const touch = matchMedia("(pointer: coarse)").matches;                                                                  // phones and tablets
 const $ = id => document.getElementById(id), stage = $("stage"), video = $("video");
 
 export const phone = {
@@ -10,11 +9,9 @@ export const phone = {
   /** Size of the view, in CSS pixels, and whether it is taller than wide. */
   W: 1, H: 1, get tall() { return this.on && this.H > this.W; },
   more: false,                                          // the Menu's big tiles are showing (laid out in ui.js)
-  sheet: false,                                         // Settings are showing
-  finger: false,                                        // a finger is on the glass right now, as opposed to a pinch in the air
   shown: new Set(),                                     // buttons that fit in the bar, so lessons can say where to look
   lesson: () => null,
-  busy() { return this.on && (this.more || this.sheet); },
+  busy() { return this.on && this.more; },
 };
 
 // ---------- the shape of the view ----------
@@ -100,8 +97,9 @@ async function wake() {
 if (touch) {
   // Safari only lets a finished tap start sound, not the touch that begins it.
   for (const t of ["touchend", "click"]) addEventListener(t, () => { if (sounds && sounds.state !== "running") sounds.resume().catch(() => {}); if (unlock) { const f = unlock; unlock = null; f(); } }, true);
-  addEventListener("pointerdown", () => { phone.finger = true; }, true);
-  for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { setTimeout(() => { phone.finger = false; }); }, true);
+  // A tap that opens a panel from the view would otherwise also press whatever the panel puts under the finger.
+  let down = null; addEventListener("pointerdown", e => { down = e.target; }, true);
+  addEventListener("click", e => { if (e.isTrusted && down?.id === "overlay" && e.target !== down) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 // ---------- keeping the camera and the screen going ----------
@@ -129,27 +127,23 @@ export function setupPhone(session, { stream, reopen, sound, clear }) {
   onShape(turned => { if (turned) clear(); });
   if (!navigator.requestMIDIAccess) document.documentElement.classList.add("no-midi");
   addEventListener("gesturestart", e => { if (phone.on) e.preventDefault(); }, { passive: false });                    // no pinch-zoom by two fingers on the glass
-  makeSheet(session);
+  addScreen(session);
 }
 
-// ---------- the settings sheet ----------
+// ---------- in Settings ----------
 const canFill = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen), home = () => navigator.standalone || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
-let sheet = null;
-function makeSheet(session) {
-  sheet = document.createElement("section"); sheet.className = "sheet"; sheet.hidden = true; sheet.setAttribute("aria-label", "Settings");
-  sheet.innerHTML = `<header><h2>Settings</h2><button class="btn primary" data-do="done">Done</button></header><div class="sheet-body"><div class="sheet-row"><button class="btn" data-do="camera"></button><button class="btn" data-do="fill"></button></div><p class="help home"></p></div>`;
-  const q = s => sheet.querySelector(s), body = q(".sheet-body"), dock = document.querySelector(".dock"), moved = [];
-  const tabs = document.querySelector(".top .tabs").cloneNode(true); body.prepend(tabs); document.body.append(sheet);
-  q(".home").textContent = /iPhone|iPod/.test(navigator.userAgent) ? "To use the whole screen, tap Share in Safari, then Add to Home Screen, and open it from there." : "";
-  // the page's own controls, moved here on a phone and put back if the window grows
-  const place = () => {
-    if (phone.on && !moved.length) for (const n of [dock, ...dock.querySelectorAll(".pop:not(.midi) > .pop-in")]) { const mark = document.createComment("on a phone, this is in Settings"); n.before(mark); moved.push([n, mark]); body.insertBefore(n, q(".home")); }
-    else if (!phone.on && moved.length) { while (moved.length) { const [n, mark] = moved.pop(); mark.replaceWith(n); } phone.settings(false); phone.more = false; }
+/** Adds the camera and full-screen buttons, which on a computer are above the view, to the page's settings before they become the Settings panel. */
+function addScreen(session) {
+  const box = document.createElement("section"); box.innerHTML = `<h3>This phone</h3><button class="btn" data-do="camera"></button><button class="btn" data-do="fill"></button><p class="help">To use the whole screen, tap Share in Safari, then Add to Home Screen, and open it from there.</p>`;
+  document.querySelector("main > .dock")?.append(box); const [, camera, fill, tip] = box.children;
+  const label = () => {
+    box.hidden = !phone.on; const c = session.streaming() ? "Stop camera" : "Start camera", f = document.fullscreenElement ? "Exit full screen" : "Full screen";
+    if (camera.textContent !== c) camera.textContent = c; if (fill.textContent !== f) fill.textContent = f; fill.hidden = !canFill() || home(); tip.hidden = home() || canFill() || !/iPhone|iPod/.test(navigator.userAgent);
   };
-  phone.settings = on => {
-    phone.sheet = on; sheet.hidden = !on; if (!on) return; phone.more = false; q("[data-do=camera]").textContent = session.streaming() ? "Stop camera" : "Start camera";
-    const f = q("[data-do=fill]"); f.hidden = !canFill() || home(); f.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; q(".home").hidden = home() || canFill();
-  };
-  sheet.addEventListener("click", e => { const d = e.target.dataset?.do; if (!d) return; phone.settings(false); if (d === "camera") $(session.streaming() ? "stopBtn" : "startBtn").click(); if (d === "fill") session.fullscreen(); });
-  place(); small.addEventListener("change", place);
+  box.addEventListener("click", e => {
+    const d = e.target.dataset?.do; if (!d) return;
+    if (!e.isTrusted) { session.status("Tap that one with a finger."); e.target.textContent = "Tap with a finger"; return; }      // a hand that stops the camera couldn't start it again, and full screen needs a real tap
+    session.guide?.settings(false); if (d === "camera") $(session.streaming() ? "stopBtn" : "startBtn").click(); else session.fullscreen();
+  });
+  label(); setInterval(label, 1000);
 }

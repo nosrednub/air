@@ -16,8 +16,10 @@ const WORDS = {
     echo: { title: "Open and close it", text: "Your other hand: open for echo, closed for dry. Three times." },
     pattern: { text: "Hold the pinch for a running pattern. Do it twice." },
     loop: { title: "Record a loop", text: "Close your other hand while you play. Open it to hear it repeat." },
+    tap: { text: "Drop your fingertips like pressing a key. Slow is soft, quick is loud. Two of each." },
+    octave: { title: "Pinch and drag", text: "Pinch with your other hand. Drag up for higher notes, down for lower. Three times." },
     clear: { text: "Hold both closed for a second to clear everything." },
-    feel: { button: "feel", name: "Notes", text: "Step jumps, Slide glides, Free has no steps. Try each one." },
+    feel: { button: "feel", name: "Notes", text: "Step jumps, Slide glides, Free has no steps. Hear all three." },
   },
   strings: {
     point: { text: "Your index finger is the pick. The dot shows where it is." },

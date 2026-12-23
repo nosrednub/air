@@ -5,7 +5,8 @@ import { minder } from "./phone.js";
 export function makeAudio({ volume = .8, room = .2, roomSeconds = 1.8, roomDark = .5 } = {}) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) throw new Error("This browser can't make sound (no Web Audio).");
-  const ctx = new AC({ latencyHint: "interactive" }); minder(ctx);
+  const ctx = makeAudio.ctx = new AC({ latencyHint: "interactive" }), wake = () => { if (ctx.state !== "running") ctx.resume().catch(() => {}); };
+  for (const t of ["pointerdown", "keydown", "touchend"]) addEventListener(t, wake, true); minder(ctx);            // browsers hold sound back until there's been a click or a key
   const bus = ctx.createGain(), send = ctx.createGain(), verb = ctx.createConvolver(), wet = ctx.createGain();
   const master = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
   verb.buffer = roomImpulse(ctx, roomSeconds, roomDark);
