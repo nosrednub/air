@@ -56,10 +56,12 @@ const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dis
 
 // ---------- strings ----------
 let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
-const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, chord: null, sets: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
+const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, top: 0, chord: null, sets: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
 const S = {};
 const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
-const save = () => { try { localStorage.setItem("airStrings", snapshot()); } catch {} };
+/** The player's own layout while lessons practise on it. Until it's back, nothing is saved over it, even if the page is closed. */
+let before = null;
+const save = () => { if (before) return; try { localStorage.setItem("airStrings", snapshot()); } catch {} };
 function apply(json) {
   const o = JSON.parse(json || "null"); if (!o?.strings) return false;
   if (o.v !== 3 && o.preset && SETS[rename(o.preset)]) { loadSet(rename(o.preset), true); return true; }   // older save: same set, new tuning
@@ -178,7 +180,7 @@ function strum(h) {
   hits.sort((a, b) => a.when - b.when);
   const t = performance.now(), dir = Math.sign(h.vel.y) || 1, chord = hits.find(x => x.s.gid)?.s.gid || null, gap = t - did.at;
   if (gap > 260 || dir !== did.dir || chord !== did.chord) { did.strums++; if (dir !== did.dir && gap < 1300) did.turns++; did.peak = 0; }
-  Object.assign(did, { dir, chord, at: t, peak: Math.max(did.peak, ...hits.map(x => loud(x.speed))) });
+  Object.assign(did, { dir, chord, at: t, peak: Math.max(did.peak, ...hits.map(x => loud(x.speed))) }); did.top = Math.max(did.top, did.peak);
   for (const hit of hits) {                           // spread a sweep that crossed several strings between two frames
     const level = loud(hit.speed); pluck(hit.s, hit.u, level, Math.min(.06, hit.when - hits[0].when));
     const c = rgbOf(hit.s.gid ? gs.get(hit.s.gid).color : noteHue(hz(hit.s)));
@@ -393,8 +395,6 @@ try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet
 const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
 const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });
 const pincher = () => hands.list().find(h => h.pinched) || hands.list()[0], pinchDemo = t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }];
-/** Lessons practise on your own setup, so it's put back afterwards. Undo returns what you made. */
-let before = null;
 const lines = (g, W, H, rgb) => { g.lineWidth = 2; for (let i = 0; i < 4; i++) { g.strokeStyle = `rgba(${rgb},.5)`; g.beginPath(); g.moveTo(W * .12, H * (.32 + i * .13)); g.lineTo(W * .88, H * (.32 + i * .13)); g.stroke(); } };
 const strumDemo = (sec, n = 1, amp = .3) => t => [{ x: n > 1 ? .3 + .4 * (Math.floor(t / sec) % 2) : .5, y: .5 + amp * wave(t, sec), size: .27, under: lines }];
 const wire = (g, x0, y0, x1, y1, rgb, a = .9) => { g.strokeStyle = `rgba(${rgb},${a})`; g.fillStyle = `rgba(${rgb},${a})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); for (const [x, y] of [[x0, y0], [x1, y1]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } };
@@ -403,6 +403,8 @@ const stretchDemo = t => { const { pinch, k } = act(t), x = .52 + .16 * k; retur
 const moveDemo = t => { const { pinch, k } = act(t), y = .7 - .28 * k; return [{ x: .5, y, size: .27, pinch, under(g, W, H, rgb) { const [X, Y] = spot(W, H, .5, y, .27); wire(g, X - W * .25, Y, X + W * .22, Y, rgb); } }]; };
 const makeDemo = t => { const { pinch, k } = act(t); return [1, 0].map(r => { const x = r ? .52 + .2 * k : .48 - .2 * k; return { x, y: .55, size: .24, left: !r, pinch, under(g, W, H, rgb) { if (!r || !pinch || k < .05) return; const [X, Y] = spot(W, H, x, .55, .24); wire(g, W - X, Y, X, Y, rgb); } }; }); };
 const binDemo = t => { const { pinch, k } = act(t), y = .5 + .42 * k; return [{ x: .42, y, size: .25, pinch, under(g, W, H, rgb) { g.fillStyle = `rgba(${T.dangerRGB},.35)`; g.beginPath(); g.roundRect(W * .3, H * .8, W * .4, H * .3, 8); g.fill(); const [X, Y] = spot(W, H, .42, y, .25); wire(g, X - W * .16, Y, X + W * .16, Y, rgb, pinch || k < .5 ? .9 : 0); } }]; };
+/** Soft and loud are judged against your own loudest so far, since everyone's soft is different. */
+const softOrLoud = () => !did.at ? null : did.peak > .66 && did.peak > .85 * did.top ? "loud" : performance.now() - did.at > 260 && did.peak < Math.max(.5, .75 * did.top) ? "soft" : null;
 const overChord = () => { const gs = [...groups().values()]; return hands.list().some(h => gs.some(({ box: b }) => h.tip.x > b.x0 && h.tip.x < b.x1 && h.tip.y > b.y0 - .06 && h.tip.y < b.y1 + .06)); };
 const needChord = say => () => !hands.list().length ? "Show me your hand." : !overChord() && performance.now() - did.at > 900 ? "Bring the bright dot over a box of strings." : say();
 const needEdit = (far, near) => () => { const h = pincher(); if (!h) return "Show me your hand."; if (h.grab?.was) return near; return target(h.aim) ? pinchSays(h, near) : far; };
@@ -411,12 +413,12 @@ guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords
     menuOpen = false; const edits = l.group === "Edit strings"; if (edits || groups().size < 3) before ||= snapshot(); if (groups().size < 3) loadSet("Pop", true);
     const m = edits && l.id !== "edit" ? "edit" : "play"; if (mode !== m) setMode(m);
   },
-  onEnd() { if (mode === "edit") setMode("play"); if (before && before !== snapshot()) { history.checkpoint(); apply(before); save(); status("Your strings are back as they were. Undo keeps the practice ones."); } before = null; },
+  onEnd() { if (mode === "edit") setMode("play"); const own = before; before = null; if (own && own !== snapshot()) { history.checkpoint(); apply(own); save(); status("Your strings are back as they were. Undo keeps the practice ones."); } },
   lessons: [
     L("Playing", "point", "Your pick", "Hold up a hand", "Your index finger is the pick. The bright dot shows where it is.", keep(1.4, () => hands.list().length > 0), t => [{ x: .4 + .2 * wave(t, 3), y: .5, size: .3 }], { says: () => hands.list().length ? "There you are. Move it around." : "Show me your hand." }),
     L("Playing", "strum", "Strum a chord", "Sweep through a chord", "Run your finger down through any box of strings. Strum three times.", more(3, () => did.strums), strumDemo(1.6), { says: needChord(() => "Now sweep through all the strings.") }),
     L("Playing", "updown", "Up and down", "Back and forth", "Strum down, then up, without stopping. Six strokes in a row.", more(6, () => did.turns), strumDemo(.9), { says: needChord(() => "Keep the hand moving, down and up."), tip: "Swing from the elbow or the wrist, whichever feels loose." }),
-    L("Playing", "loud", "Soft and loud", "Play one softly, one loudly", "The speed of your sweep is the volume. Drift through slowly, then whip through.", collect(2, () => did.peak > .7 ? "loud" : did.at && performance.now() - did.at > 260 && did.peak < .5 ? "soft" : null), t => strumDemo(t % 4 < 2.4 ? 2.4 : .8, 1, .32)(t % 4 < 2.4 ? t % 4 : t % 4 - 2.4), { begin() { did.at = did.peak = 0; }, says: needChord(() => !did.at ? "Try a slow one first." : did.peak > .7 ? "That was loud." : did.peak < .5 ? "That was soft." : "In between. Go slower, or faster.") }),
+    L("Playing", "loud", "Soft and loud", "Play one softly, one loudly", "The speed of your sweep is the volume. Drift through slowly, then whip through.", collect(2, softOrLoud), t => strumDemo(t % 4 < 2.4 ? 2.4 : .8, 1, .32)(t % 4 < 2.4 ? t % 4 : t % 4 - 2.4), { begin() { did.at = did.peak = did.top = 0; }, says: needChord(() => !did.at ? "Try a slow one first." : softOrLoud() === "loud" ? "That was loud. Now a slow one." : softOrLoud() === "soft" ? "That was soft. Now a fast one." : "In between. Go slower, or faster.") }),
     L("Playing", "chords", "Change chords", "Move between chords", "Strum three different boxes.", collect(3, () => performance.now() - did.at < 300 ? did.chord : null), strumDemo(1.4, 2), { begin() { did.at = 0; }, says: needChord(() => "Strum it, then move to another.") }),
     L("Playing", "sets", "New chord set", "Pinch an arrow at the top", "Touch your thumb and finger together on ◀ or ▶ to change all the chords. Do it twice.", more(2, () => did.sets), pinchDemo, { says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 ? "Reach up to the arrows." : pinchSays(h, "Let go, then pinch again."); }, tip: "The ring between your thumb and finger is what presses the button." }),
     L("Edit strings", "edit", "Edit mode", "Pinch “Edit strings”", "It's at the top left. In Edit mode your hands move strings instead of playing them.", { n: 1, reset() {}, tick: () => mode === "edit" ? 1 : 0 }, pinchDemo, { won: "You're in Edit mode.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); }, tip: "You can also press E on the keyboard." }),

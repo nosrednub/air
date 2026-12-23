@@ -59,9 +59,11 @@ const status = session.status, S = {};
 
 // ---------- kit ----------
 let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false, guide = null;
-const did = { hits: 0, turns: 0, at: 0, power: 0, hand: null, times: [], beats: 0, kits: 0, moved: 0, sized: 0 };      // counters the lessons watch
+const did = { hits: 0, turns: 0, at: 0, power: 0, top: 0, hand: null, times: [], beats: 0, kits: 0, moved: 0, sized: 0 };      // counters the lessons watch
 const snapshot = () => JSON.stringify({ kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
-const save = () => { try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
+/** The player's own layout while lessons practise on it. Until it's back, nothing is saved over it, even if the page is closed. */
+let before = null;
+const save = () => { if (before) return; try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
 const build = (name, places) => { kit = name; pads = places.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: d.r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
 function apply(json) { const o = JSON.parse(json || "null"); if (!KITS[o?.kit] || !o.pads) return false; build(o.kit, o.pads.filter(p => KITS[o.kit][p.i])); return true; }
 const history = makeHistory({ snapshot, apply, save, status });
@@ -103,7 +105,7 @@ function strike(d, power, when = 0, level = 1, pitch = 1) {
 let hitCount = 0;
 function hit(pad, power, at, hand = null) {
   const now = performance.now(); if (hand && did.hand && hand !== did.hand && now - did.at < 1500) did.turns++;
-  hitCount++; did.hits++; Object.assign(did, { at: now, power, hand, times: [...did.times.slice(-11), now] }); strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
+  hitCount++; did.hits++; did.top = Math.max(did.top, power); Object.assign(did, { at: now, power, hand, times: [...did.times.slice(-11), now] }); strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
   pad.hits.push({ t: performance.now(), p: power, x: at?.x ?? pad.x, y: at?.y ?? pad.y }); if (pad.hits.length > 6) pad.hits.shift();
 }
 
@@ -243,8 +245,6 @@ document.querySelector('#grooves .btn').classList.add("on");
 const spot = (W, H, x, y, size) => [W * x + .58 * size * H, H * (y - .27 * size)];       // where a drawn hand's pinch meets
 const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id, name, title, text, goal, demo, ...more });
 const pincher = () => hands.list().find(h => h.pinched) || hands.list()[0], pinchDemo = t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }];
-/** Lessons practise on your own setup, so it's put back afterwards. Undo returns what you made. */
-let before = null;
 const skin = xs => (g, W, H, rgb) => { for (const x of xs) { g.beginPath(); g.ellipse(W * x, H * .86, W * .2, H * .08, 0, 0, 7); g.strokeStyle = `rgba(${rgb},.7)`; g.lineWidth = 2; g.stroke(); } };
 const tap = (t, sec) => { const u = (t / sec) % 1; return u < .18 ? Math.pow(u / .18, 1.7) : u < .5 ? 1 - Math.pow((u - .18) / .32, .7) : 0; };
 const tapDemo = (sec, amp = .2) => t => { const k = tap(t, sec); return [{ x: .5, y: .5 + amp * (k - .4), size: .27, tilt: .1 + .25 * k, under: skin([.5]) }]; };
@@ -256,14 +256,16 @@ const sizeDemo = t => { const { pinch, k } = act(t), x = .5 + .14 * k; return [{
 const aiming = say => () => !hands.list().length ? "Show me your hand." : !hands.list().some(h => aimed(h.stick)) ? "Move over a drum until it lights up." : say();
 const reachFor = (x0, x1, where, then) => () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x < x0 || h.aim.x > x1 ? where : pinchSays(h, then); };
 const needEdit = (kind, far, near) => () => { const h = pincher(); if (!h) return "Show me your hand."; const t = h.grab?.pad ? h.grab : target(h.aim); return t?.kind === kind ? pinchSays(h, near) : far; };
+/** Soft and loud are judged against your own loudest so far, since everyone's soft is different. */
+const softOrLoud = () => !did.at ? null : did.power > .6 && did.power > .85 * did.top ? "loud" : did.power < Math.max(.45, .78 * did.top) ? "soft" : null;
 const recent = ms => did.times.filter(t => performance.now() - t < ms).length;
 guide = session.guide = makeGuide({ page: "drums", title: "Play a drum kit in the air", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["hit", "loud", "hands", "move"],
   onBegin(l) { menuOpen = false; const edits = l.group === "Edit the kit"; if (edits) before ||= snapshot(); const m = edits && l.id !== "edit" ? "edit" : "play"; if (mode !== m) setMode(m); },
-  onEnd() { if (mode === "edit") setMode("play"); if (before && before !== snapshot()) { history.checkpoint(); apply(before); save(); status("Your kit is back as it was. Undo keeps the practice one."); } before = null; },
+  onEnd() { if (mode === "edit") setMode("play"); const own = before; before = null; if (own && own !== snapshot()) { history.checkpoint(); apply(own); save(); status("Your kit is back as it was. Undo keeps the practice one."); } },
   lessons: [
     L("Playing", "aim", "Aim", "Move over the drums", "The one you're aiming at lights up. Visit four.", collect(4, () => { const h = hands.list()[0]; return h ? aimed(h.stick) : null; }), t => [{ x: .3 + .4 * wave(t, 3), y: .48, size: .27, under: skin([.27, .73]) }], { says: () => hands.list().length ? "Keep going, to the next one." : "Show me your hand." }),
     L("Playing", "hit", "Hit a drum", "Flick down", "From the wrist, like tapping a table. Hit four times.", more(4, () => did.hits), tapDemo(1.1), { says: aiming(() => "It's lit. Flick down."), tip: "Lift a little first, then a quick, short flick." }),
-    L("Playing", "loud", "Soft and loud", "Hit one softly, one hard", "A gentle tap is quiet. A fast flick is loud.", collect(2, () => did.at ? did.power > .66 ? "loud" : did.power < .45 ? "soft" : null : null), t => t % 3 < 1.4 ? tapDemo(1.4, .12)(t % 3) : tapDemo(.8, .34)(t % 3 - 1.4), { begin() { did.at = 0; }, says: aiming(() => !did.at ? "Start with a gentle one." : did.power > .66 ? "That was loud." : did.power < .45 ? "That was soft." : "In between. Go gentler, or faster.") }),
+    L("Playing", "loud", "Soft and loud", "Hit one softly, one hard", "A small flick is quiet. A big, fast one is loud.", collect(2, softOrLoud), t => t % 3 < 1.4 ? tapDemo(1.4, .12)(t % 3) : tapDemo(.8, .34)(t % 3 - 1.4), { tip: "If nothing sounds, it was too gentle. Keep it small but quick.", begin() { did.at = did.top = 0; }, says: aiming(() => !did.at ? "Start with a small one." : softOrLoud() === "loud" ? "That was loud. Now a small one." : softOrLoud() === "soft" ? "That was soft. Now a hard one." : "In between. Go smaller, or faster.") }),
     L("Playing", "hands", "Both hands", "Take turns, left and right", "Bring in your other hand and alternate. Six hits.", more(6, () => did.turns), bothDemo(.9), { says: () => hands.list().length < 2 ? "Bring your other hand into view." : "Left, right, left, right." }),
     L("Playing", "roll", "Drum roll", "Fast as you can", "Both hands, quick little flicks. Eight hits in three seconds.", { n: 8, reset() { did.times = []; }, tick: () => recent(3000) }, bothDemo(.42), { says: aiming(() => recent(3000) > 4 ? "Faster!" : "Small, quick flicks.") }),
     L("Your sound", "beat", "Play along", "Pinch “Beat” at the top", "Touch your thumb and finger together on it. Pinch again for the next beat. Try two.", more(2, () => did.beats), pinchDemo, { linger: 2600, says: reachFor(.38, .64, "Reach up to “Beat”.", "Let go, then pinch again.") }),

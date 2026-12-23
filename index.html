@@ -99,7 +99,7 @@ const yOf = i => mix(BOTTOM, TOP, notes.length > 1 ? i / (notes.length - 1) : .5
 /** Pitch at a fractional step, continuing past the top of the view. */
 const pitchAt = q => { const n = notes.length - 1, sc = scaleOf(S.scale).length, one = i => i <= n ? notes[Math.max(0, i)] : notes[n] + (one0(i - n)); const one0 = k => Math.floor(k / sc) * 12 + scaleOf(S.scale)[k % sc]; const lo = Math.floor(q); return mix(one(lo), one(lo + 1), q - lo); };
 const yNote = m => { let i = 0; while (i < notes.length - 2 && notes[i + 1] <= m) i++; return clamp(mix(yOf(i), yOf(i + 1), (m - notes[i]) / (notes[i + 1] - notes[i])), .11, .95); };
-const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, twist: 0, echo: 0, arp: false }, pointer = { down: false, x: .5, y: .5 };
+const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, y: .5, twist: 0, echo: 0, arp: false }, pointer = { down: false, x: .5, y: .5 };
 function play(t) {
   let src = null, level = 0, target = 0, echo = S.echo, twist = 0, arp = false; const paused = menu || guide?.busy();
   if (pointer.down) { src = pointer; level = .85; }
@@ -109,7 +109,7 @@ function play(t) {
   if (src) {
     const pos = clamp((BOTTOM - src.y) / (BOTTOM - TOP), 0, 1) * (notes.length - 1);
     if (Math.abs(pos - now.idx) > .57 || !now.on) now.idx = clamp(Math.round(pos), 0, notes.length - 1);     // a little stickiness, so a note doesn't flutter on the edge
-    step = S.feel === "Free" ? pos : now.idx; now.midi = pitchAt(step); now.x = src.x; now.bright = clamp((src.x - .08) / .84, 0, 1);
+    step = S.feel === "Free" ? pos : now.idx; now.midi = pitchAt(step); now.x = src.x; now.y = src.y; now.bright = clamp((src.x - .08) / .84, 0, 1);
   }
   const was = now.on; now.on = level > .02; Object.assign(now, { level, harmony: target, twist, echo });
   gestures(t); if (lead?.holding) level = 0;             // moving a planted note: that's the one you hear
@@ -132,8 +132,9 @@ function play(t) {
 
 // ---------- planted notes, loops, and the running pattern ----------
 let planted = [], loops = [], rec = null, arpNotes = null, arpAt = 0, arpN = 0, lastRoll = 0;
-/** The planted note under the playing point, if any. */
-const under = () => now.on ? planted.map(p => ({ p, d: hands.dist({ x: p.x, y: yNote(p.midi) }, { x: now.x, y: yNote(now.midi) }) })).filter(o => o.d < .055).sort((a, b) => a.d - b.d)[0]?.p : null;
+/** The planted note under the playing point, if any. Judged from where the hand really is, not the note it snapped to, so notes one step apart stay separate. */
+const lane = () => (BOTTOM - TOP) / (notes.length - 1) * hands.ar();
+const under = () => { if (!now.on) return null; const tall = Math.max(.55 * lane(), .02); return planted.map(p => ({ p, dx: Math.abs(p.x - now.x) / .055, dy: Math.abs(yNote(p.midi) - now.y) * hands.ar() / tall })).filter(o => o.dx < 1 && (o.dy < 1 || o.p.midi === now.midi)).sort((a, b) => a.dx + a.dy - b.dx - b.dy)[0]?.p; };
 function plant(midi = now.midi, x = now.x) {
   if (!synth) return; while (planted.length >= 5) planted.shift().voice.stop();
   planted.push({ midi, x, c: tint(), name: instrument, t: performance.now(), voice: synth.plant(noteHz(midi), now.bright) }); did.plants++;
@@ -146,12 +147,12 @@ function gestures(t) {
     if (h.pinched && !h.ui && !h.used && h.open > .5 && now.on) {
       // A closing fist also brings thumb and finger together, so wait a moment for the other fingers to stay up.
       if (!h.since) { h.since = t; h.pick = { midi: now.midi, x: now.x, p: under() }; }
-      if (t - h.since > 110) { h.used = true; if (h.pick.p) { h.grab = { p: h.pick.p, t, x: now.x, midi: now.midi }; } else plant(h.pick.midi, h.pick.x); }
+      if (t - h.since > 110) { h.used = true; if (h.pick.p) { h.grab = { p: h.pick.p, x: now.x, y: now.y, idx: now.idx }; } else plant(h.pick.midi, h.pick.x); }
     } else if (!h.pinched) {
       if (h.grab && !h.holding) uproot(h.grab.p);         // a quick pinch picks it up; pinch and move carries it
       letGo(h); h.grab = null; h.since = 0; h.used = false;
     } else if (!h.used) h.since = 0;
-    if (h.grab && !h.holding && hands.dist({ x: now.x, y: yNote(now.midi) }, { x: h.grab.x, y: yNote(h.grab.midi) }) > .045) h.holding = h.grab.p;
+    if (h.grab && !h.holding && ((S.feel !== "Free" && notes.length < 16 && now.idx !== h.grab.idx) || hands.dist({ x: now.x, y: now.y }, h.grab) > .03)) h.holding = h.grab.p;
     if (h.holding) { const p = h.holding; if (planted.includes(p)) { if (p.midi !== now.midi) p.voice.tune(noteHz(now.midi)); p.midi = now.midi; p.x = now.x; p.c = tint(); } }
   }
   const o = other, shut = o && o.open < .12 && !o.ui, both = shut && lead && lead.open < .12;
