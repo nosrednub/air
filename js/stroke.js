@@ -15,11 +15,12 @@ export const STROKE = {
   GAP: 55,         // ms; faster than anyone can play one-handed
 };
 export class Stroke {
-  constructor() { this.armed = true; this.travel = 0; this.peak = 0; this.at = -1e9; }
+  constructor() { this.armed = true; this.travel = 0; this.peak = 0; this.at = -1e9; this.last = 0; }
   /** vx, vy: view widths/s (down is +). Returns the stroke's power 0..1 at the moment it should sound, else 0. */
   next(vx, vy, size, dt, t, sens = 1) {
     const v = vy / size * sens, side = Math.abs(vx) / size * sens;
     if (v < STROKE.REST) {
+      this.last = v; this.heading = this.peak;
       // Turned round. A quick flick can start and finish between two or three camera frames, so if a real
       // stroke was under way and hasn't sounded yet, this is its landing.
       const landed = this.armed && this.peak >= STROKE.START && this.travel >= STROKE.TRAVEL, power = this.power();
@@ -28,11 +29,13 @@ export class Stroke {
       if (t - this.at > STROKE.GAP) this.armed = true;
       return 0;
     }
-    this.travel += v * dt; this.peak = Math.max(this.peak, v);
+    // Sounding early means the hand is often still speeding up, so judge loudness by the speed it is heading for.
+    const gain = Math.max(0, v - Math.max(0, this.last)); this.last = v;
+    this.travel += v * dt; this.peak = Math.max(this.peak, v); this.heading = Math.max(this.peak, v + Math.min(gain * .55, v * .6));
     if (!this.armed || this.peak < STROKE.START || this.travel < STROKE.TRAVEL || side > v * 1.7) return 0;
     if (!(v > STROKE.SURE || v < this.peak * STROKE.FALL || this.travel > STROKE.LONG)) return 0;
     this.armed = false; this.at = t;
     return this.power();
   }
-  power() { return Math.min(1, Math.max(.18, .18 + .82 * Math.log(Math.max(this.peak, 1) / STROKE.START) / Math.log(30 / STROKE.START))); }
+  power() { return Math.min(1, Math.max(.18, .18 + .82 * Math.log(Math.max(this.heading || this.peak, 1) / STROKE.START) / Math.log(26 / STROKE.START))); }
 }

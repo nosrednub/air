@@ -12,6 +12,7 @@ const $ = id => document.getElementById(id);
 export function makeSession({ page, hands, ensureAudio, tips }) {
   const video = $("video"), stage = $("stage"), wrap = $("stageWrap"), st = makeStatus($("status"));
   let stream = null, tracker = null, detector = null, ctx = null, starting = false;
+  const guide = (s, m) => session.guide?.state(s, m);
   const audio = async () => (ctx = await ensureAudio());
 
   async function startCamera() {
@@ -19,23 +20,23 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     starting = true; $("startBtn").disabled = true;
     try {
       audio().catch(e => console.warn(e));               // inside the click, so the browser allows sound
-      st.set("Asking for the camera, and loading the hand-tracking model…");
+      guide("ask"); st.set("Asking for the camera…");
       const model = loadDetector(); model.catch(() => {});
       stream = await openCamera(video);
       const ratio = video.videoWidth / video.videoHeight || 16 / 9;
       stage.style.aspectRatio = String(ratio); wrap.style.setProperty("--ar", ratio);
-      $("placeholder").hidden = true; $("stopBtn").hidden = false;
+      $("stopBtn").hidden = false; guide("load"); st.set("Getting hand tracking ready…");
       detector = await model;
       if (!stream) return;                                // stopped while loading
       tracker = runTracker(video, detector, (res, t) => { record(res, t); hands.onResult(res, t); });
-      st.set(tips, "ok"); $("startBtn").hidden = true;
+      st.set(tips, "ok"); guide("live");
     } catch (e) {
-      console.error(e); closeCamera(stream, video); stream = null; $("stopBtn").hidden = true; $("placeholder").hidden = false; st.set(e.message, "err");
+      console.error(e); closeCamera(stream, video); stream = null; $("stopBtn").hidden = true; st.set(e.message, "err"); guide("error", e.message);
     } finally { starting = false; $("startBtn").disabled = false; }
   }
   function stopCamera() {
     tracker?.stop(); tracker = null; closeCamera(stream, video); stream = null; hands.clear();
-    $("placeholder").hidden = false; $("stopBtn").hidden = true; $("startBtn").hidden = false;
+    $("stopBtn").hidden = true; guide("idle");
     st.set("Camera stopped. The mouse still works.");
   }
   const fullscreen = () => { audio().catch(() => {}); toggleFullscreen(wrap, m => st.set(m, "err")); };
@@ -87,9 +88,10 @@ export function makeSession({ page, hands, ensureAudio, tips }) {
     tick();
   });
 
-  return {
-    status: st.set, toast: () => st.toast, live: () => !!tracker, streaming: () => !!stream, stats: () => tracker?.stats, startCamera, fullscreen,
+  const session = {
+    guide: null, status: st.set, toast: () => st.toast, live: () => !!tracker, streaming: () => !!stream, stats: () => tracker?.stats, startCamera, fullscreen,
     /** Seconds to look ahead so a sound lands with the gesture: most of the measured camera delay, capped. */
     lead: (max = .05) => tracker ? Math.min(max, tracker.stats.age * .75 / 1000) : 0,
   };
+  return session;
 }

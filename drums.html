@@ -30,7 +30,6 @@
         <div class="stage" id="stage">
           <video id="video" playsinline muted></video>
           <canvas id="overlay"></canvas>
-          <div class="placeholder low" id="placeholder"><span>Start the camera, click a drum, or use the keys.</span></div>
         </div>
       </div>
       <div id="status" role="status">Ready.</div>
@@ -71,6 +70,7 @@
 import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
+import { makeGuide, drawNudge, wave, hold } from "./js/guide.js";
 import { makeAudio } from "./js/audio.js";
 import { Stroke } from "./js/stroke.js";
 import { KITS, GROOVES, render } from "./js/drum-kit.js";
@@ -86,7 +86,8 @@ const session = makeSession({ page: "drums", hands, ensureAudio, tips: "Hold a h
 const status = session.status, S = {};
 
 // ---------- kit ----------
-let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false;
+let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false, guide = null;
+const did = { hits: 0, top: 0, pads: new Set() };                    // what the player has tried, for the guide
 const snapshot = () => JSON.stringify({ kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
 const save = () => { try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
 const build = (name, places) => { kit = name; pads = places.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: d.r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
@@ -129,7 +130,7 @@ function strike(d, power, when = 0, level = 1, pitch = 1) {
 }
 let hitCount = 0;
 function hit(pad, power, at) {
-  hitCount++; strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
+  hitCount++; did.hits++; did.top = Math.max(did.top, power); did.pads.add(pad); strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
   pad.hits.push({ t: performance.now(), p: power, x: at?.x ?? pad.x, y: at?.y ?? pad.y }); if (pad.hits.length > 6) pad.hits.shift();
 }
 
@@ -185,12 +186,12 @@ const bar = () => layoutBar([
   { id: "mode", label: mode === "play" ? "Edit kit" : "Done editing", w: .125, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "kits", label: kit, w: .16, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 },
   { id: "groove", label: groove === "Off" ? "Beat: off" : `Beat: ${groove}`, w: .15, on: groove !== "Off" },
-], [fullscreenButton()]);
+], [{ id: "guide", label: guide?.active() ? "End guide" : "Guide", w: .095, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76 });
 function press(p) {
   if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadKit(t.name); return true; }
   const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), fs: session.fullscreen })[b.id]?.();
+  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), guide: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -255,17 +256,31 @@ function draw(now) {
   const pts = [...all, mouse].map(h => h.aim).filter(Boolean);
   drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .022, 14, 34))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
-  drawToast(g, session.toast(), W, H);
+  drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
   for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.aim.y < .13 ? { pinchRing: true, dots: [] } : { dots: [h.stick] });
 }
 let uiAt = 0;
-function frame(now) { requestAnimationFrame(frame); hands.prune(performance.now()); draw(performance.now()); if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#kits .btn").forEach(b => b.classList.toggle("on", b.dataset.name === kit)); } }
+function frame(now) { requestAnimationFrame(frame); guide.frame(now); hands.prune(performance.now()); draw(performance.now()); if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#kits .btn").forEach(b => b.classList.toggle("on", b.dataset.name === kit)); } }
 
 read();
 try { if (!apply(localStorage.getItem("airDrums2"))) loadKit(KIT_NAMES[0], true); } catch { loadKit(KIT_NAMES[0], true); }
 document.querySelector('#grooves .btn').classList.add("on");
+
+const skin = xs => (g, W, H, rgb) => { for (const x of xs) { g.beginPath(); g.ellipse(W * x, H * .86, W * .2, H * .08, 0, 0, 7); g.strokeStyle = `rgba(${rgb},.7)`; g.lineWidth = 2; g.stroke(); } };
+const tap = (t, sec) => { const u = (t / sec) % 1; return u < .18 ? Math.pow(u / .18, 1.7) : u < .5 ? 1 - Math.pow((u - .18) / .32, .7) : 0; };
+const tapDemo = (sec, amp = .2) => t => { const k = tap(t, sec); return [{ x: .5, y: .5 + amp * (k - .4), size: .27, tilt: .1 + .25 * k, under: skin([.5]) }]; };
+const bothDemo = t => [0, 1].map(i => { const k = tap(t + i * .35, .7); return { x: .28 + .44 * i, y: .5 + .16 * (k - .4), size: .23, left: !i, under: i ? null : skin([.28, .72]) }; });
+guide = session.guide = makeGuide({ page: "drums", title: "Play a drum kit in the air", start: session.startCamera, live: session.live, seen: () => hands.list().length > 0,
+  moves: [{ name: "Aim at a drum and flick down", demo: tapDemo(1.3) }, { name: "Use both hands", demo: bothDemo }, { name: "Flick faster for louder", demo: tapDemo(.8, .32) }],
+  steps: [
+    { title: "Hold a hand over a drum", text: "The drum you're aiming at lights up. Move around and watch it follow you.", demo: t => [{ x: .3 + .4 * wave(t, 3), y: .48, size: .27, under: skin([.27, .73]) }], done: () => hands.list().some(h => aimed(h.stick)), linger: 2200 },
+    { title: "Flick down", text: "From the wrist, like tapping a table. Hit four times.", demo: tapDemo(1.1), begin() { did.hits = 0; }, done: () => did.hits > 3 },
+    { title: "Hit one hard", text: "A faster flick is louder.", demo: tapDemo(.8, .32), begin() { did.top = 0; }, done: () => did.top > .66, won: "Loud." },
+    { title: "Bring in the other hand", text: "Play at least four different drums.", demo: bothDemo, begin() { did.pads.clear(); }, done: () => did.pads.size > 3 },
+    { title: "Add a beat", text: "Pinch thumb and finger together on “Beat” at the top to play along with a groove. Pinch again for the next one.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => groove !== "Off", won: "You're ready. Have fun." },
+  ] });
 requestAnimationFrame(frame);
-window.__air = { hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
+window.__air = { guide, hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
 </script>
 </body>
 </html>

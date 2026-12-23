@@ -70,14 +70,13 @@ button, select { font: inherit; color: inherit; }
   position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px;
   background: linear-gradient(160deg, #13131d 0%, #0e0f14 55%, #0d1416 100%); touch-action: none; cursor: crosshair; user-select: none;
 }
-.stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage > video, .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage video { z-index: 0; transform: scaleX(-1); object-fit: fill; opacity: .36; filter: saturate(.7) contrast(.95); }
 .stage::after {                       /* soft vignette between the camera image and the drawing */
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(8,8,10,.55) 100%);
 }
-.stage canvas { z-index: 2; }
-.placeholder { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; pointer-events: none; }
+.stage > canvas { z-index: 2; }
 /* full screen: the camera view fills the monitor, centred, keeping the camera's shape */
 .stageWrap:fullscreen { background: #0b0b0d; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
 .stageWrap:fullscreen .stage { width: min(100vw, calc(100vh * var(--ar, 1.7778))); border-radius: 0; }
@@ -91,8 +90,6 @@ button, select { font: inherit; color: inherit; }
 .gest li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .gest b { color: var(--accent); font-weight: 600; margin-right: 6px; }
 h2.gap { margin-top: 20px; }
-.placeholder.low { place-items: end center; padding-bottom: 10px; }
-.placeholder.low span { background: rgba(14,14,18,.72); padding: 8px 16px; border-radius: 999px; }
 input[type=text] { width: 100%; font: inherit; color: inherit; background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
 #latency b { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -108,3 +105,31 @@ details { margin-top: 14px; }
 summary { cursor: pointer; color: #cfa36a; font-weight: 500; }
 
 .pair { display: grid; grid-template-columns: 74px 1fr; gap: 10px; }
+
+/* start screen, in the middle of the view */
+.welcome { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(12,12,18,.86); cursor: default; user-select: text; }
+.welcome-in { text-align: center; padding: 16px; max-width: 760px; }
+.welcome h2 { font-size: clamp(20px, 2.6vw, 30px); letter-spacing: -.01em; text-transform: none; color: var(--ink); margin: 0 0 14px; }
+.moves { display: flex; justify-content: center; gap: 14px; margin-bottom: 18px; }
+.moves > div { width: 168px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.35; color: var(--ink); }
+.moves canvas { width: 100%; height: clamp(96px, 13vw, 158px); }
+.welcome-go { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btn.big { min-height: 54px; padding: 0 34px; font-size: 18px; }
+.welcome-note { margin: 12px 0 0; font-size: 13.5px; color: #a7a2ad; }
+.welcome.err .welcome-note { color: #efb8b1; font-size: 15px; }
+/* the hands-on guide: under the view, or over its lower edge in full screen */
+.coach { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 16px; margin-top: 12px; padding: 10px 16px 10px 10px; border-radius: 14px; background: var(--surface2); border: 1px solid rgba(var(--accent-rgb), .45); }
+.coach canvas { width: 150px; height: 122px; }
+.stageWrap:has(.coach:not([hidden])) + #status { display: none; }
+.coach b { display: block; font-size: 21px; line-height: 1.2; font-weight: 600; color: var(--accent); }
+.coach p { margin: 4px 0 8px; font-size: 15px; color: var(--ink); }
+.coach-go { display: grid; gap: 6px; }
+.coach.won { border-color: var(--c3); } .coach.won b { color: var(--c3); }
+.dots { display: flex; gap: 6px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: #46434e; } .dots .past { background: var(--c3); } .dots .now { background: var(--accent); }
+.stageWrap:fullscreen .coach { position: absolute; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(820px, 94vw); background: rgba(24,24,31,.94); }
+@media (max-width: 700px) {
+  .stage:has(.welcome:not([hidden])) { aspect-ratio: auto !important; min-height: 540px; }
+  .moves canvas { height: 92px; }
+  .moves { flex-wrap: wrap; gap: 8px; } .moves > div { width: 44%; font-size: 13px; }
+  .coach { grid-template-columns: 84px minmax(0, 1fr); } .coach canvas { width: 84px; height: 76px; } .coach-go { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; } .coach b { font-size: 18px; }
+}

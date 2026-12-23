@@ -30,7 +30,6 @@
         <div class="stage" id="stage">
           <video id="video" playsinline muted></video>
           <canvas id="overlay"></canvas>
-          <div class="placeholder low" id="placeholder"><span>Start the camera, or press and drag here to play.</span></div>
         </div>
       </div>
       <div id="status" role="status">Ready. Your camera picture never leaves this device.</div>
@@ -40,12 +39,21 @@
       <h2>Instrument</h2>
       <div class="row" id="instruments"></div>
       <p class="help" id="about"></p>
-      <h2 class="gap">How to play</h2>
+      <h2 class="gap">Playing hand</h2>
       <ul class="gest">
         <li><b>Up and down</b> Pitch.</li>
         <li><b>Open and close</b> Loudness. A fist is silence.</li>
         <li><b>Left and right</b> Tone, from mellow to bright.</li>
-        <li><b>Other hand</b> Raise it to add harmonies. Open it for echo.</li>
+        <li><b>Twist your wrist</b> Vibrato.</li>
+        <li><b>Pinch</b> Plant the note: it keeps sounding while you play on, even on another instrument. Pinch it again to remove it.</li>
+      </ul>
+      <h2>Other hand</h2>
+      <ul class="gest">
+        <li><b>Raise</b> Adds a third, a fifth, then an octave.</li>
+        <li><b>Open</b> Echo.</li>
+        <li><b>Pinch</b> Turns the harmony into a running pattern of bells.</li>
+        <li><b>Two fists</b> Hold for a moment to clear planted notes.</li>
+        <li class="help">With the mouse, press P to plant a note.</li>
       </ul>
       <h2>Play over</h2>
       <div class="row" id="backings"></div>
@@ -74,14 +82,15 @@
 import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, PointFilter, clamp, mix, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
+import { makeGuide, drawNudge, wave, hold } from "./js/guide.js";
 import { makeAudio, noteHz, noteName } from "./js/audio.js";
 import { AirSynth, Backing, INSTRUMENTS, INSTRUMENT_NAMES } from "./js/air-synth.js";
 import { BAR, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast } from "./js/ui.js";
 
 const $ = id => document.getElementById(id), canvas = $("overlay"), stage = $("stage");
 const SCALES = { "Major pentatonic": [0,2,4,7,9], "Minor pentatonic": [0,3,5,7,10], "Major": [0,2,4,5,7,9,11], "Minor": [0,2,3,5,7,8,10], "Dorian": [0,2,3,5,7,9,10], "Blues": [0,3,5,6,7,10], "Hirajoshi": [0,2,3,7,8], "Every note": [0,1,2,3,4,5,6,7,8,9,10,11] };
-const BACKINGS = ["Off", "Drone", "Chords"], TOP = .16, BOTTOM = .93;
-const S = {}; let instrument = "Strings", backing = "Off", menuOpen = false, gone = false;
+const BACKINGS = ["Off", "Drone", "Chords"], TOP = .16, BOTTOM = .85;
+const S = {}; let instrument = "Strings", backing = "Off", menuOpen = false, gone = false, guide = null;
 
 const hands = new Hands(stage, { onMove() {}, onPinch, onDrop(h) { h.ui = false; }, onLost(h) { if (h === lead) lead = null; if (h === other) other = null; gone = true; } });
 const session = makeSession({ page: "air", hands, ensureAudio, tips: "Raise an open hand to play. Close it to stop the sound." });
@@ -109,43 +118,77 @@ const yOf = i => mix(BOTTOM, TOP, notes.length > 1 ? i / (notes.length - 1) : .5
 const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, y: .5 };
 const pointer = { down: false, x: .5, y: .5 };
 function play(t) {
-  let src = null, level = 0, target = 0, echo = S.echo;
+  let src = null, level = 0, target = 0, echo = S.echo, twist = 0, arp = false;
   if (pointer.down) { src = pointer; level = .85; }
   else if (lead && !lead.ui && !menuOpen) {
-    lead.palmF ||= new PointFilter(2.2, 26); src = lead.palmF.next(lead.palm.x, lead.palm.y, t); lead.at = src;
+    lead.palmF ||= new PointFilter(3.6, 45); src = lead.palmF.next(lead.palm.x, lead.palm.y, t); lead.at = src;
     level = lead.open < .14 ? 0 : Math.pow((lead.open - .14) / .86, .8);                // fist: silence. half open: soft. open: full
   }
   if (other && !menuOpen) { other.palmF ||= new PointFilter(1.5, 14); const p = other.palmF.next(other.palm.x, other.palm.y, t); other.at = p; target = clamp((.86 - p.y) / .6, 0, 1) * 3; echo = Math.max(S.echo, .62 * other.open); }
-  now.harmony = target;
+  if (lead && !pointer.down) twist = lead.twist;
+  if (other && !menuOpen) arp = other.pinched && !other.ui && other.open > .4;
+  now.harmony = target; now.twist = twist; now.echo = echo;
   if (src) {
     const pos = clamp((BOTTOM - src.y) / (BOTTOM - TOP), 0, 1) * (notes.length - 1);
-    if (Math.abs(pos - now.idx) > .62 || !now.on) now.idx = clamp(Math.round(pos), 0, notes.length - 1);     // a little stickiness, so a note doesn't flutter on the edge
+    if (Math.abs(pos - now.idx) > .57 || !now.on) now.idx = clamp(Math.round(pos), 0, notes.length - 1);     // a little stickiness, so a note doesn't flutter on the edge
     const lo = Math.floor(pos), exact = mix(notes[lo], notes[Math.min(lo + 1, notes.length - 1)], pos - lo);
     now.midi = mix(notes[now.idx], exact, Math.pow(S.slide, 1.5)); now.x = src.x; now.y = src.y; now.bright = clamp((src.x - .08) / .84, 0, 1);
   }
   const was = now.on; now.on = level > .02; now.level = level;
+  gestures(t); now.arp = arp && now.on;
   if (!synth || A.ctx.state !== "running") return;
   const n = SCALES[S.scale].length, up = d => notes[now.idx + d] ?? notes[notes.length - 1] + 12;
   // harmonies stay in the scale: a third, a fifth, then an octave, each fading in as the other hand rises
   const thirds = n >= 7 ? [2, 4] : [2, 3], chord = [now.midi, up(thirds[0]), up(thirds[1]), now.midi + 12];
   const gains = [1, clamp(target, 0, 1) * .62, clamp(target - 1, 0, 1) * .55, clamp(target - 2, 0, 1) * .45];
   synth.setEcho(echo);
+  arpNotes = now.arp ? [chord[0], chord[1], chord[2], chord[3], up(thirds[0]) + 12, chord[3], chord[2], chord[1]].slice(0, target > 1.5 ? 8 : 4) : null;
+  if (arpNotes) gains.fill(0, 1);
   if (INSTRUMENTS[instrument].struck) {
     if (now.on && (!was || now.idx !== now.struck)) chord.forEach((m, i) => { if (gains[i] > .1) synth.strike(noteHz(Math.round(m)), level * gains[i], now.bright); });
+    else if (now.on && twist > .35 && t - lastRoll > 230 - 130 * twist) { lastRoll = t; synth.strike(noteHz(notes[now.idx]), level * .55, now.bright); }   // twisting rolls the bell
     now.struck = now.on ? now.idx : -1;
-  } else synth.play(chord.map((m, i) => ({ hz: noteHz(m), level: level * gains[i] })), now.bright, .008 + S.slide * .09);
+  } else synth.play(chord.map((m, i) => ({ hz: noteHz(m), level: level * gains[i] })), now.bright, .008 + S.slide * .09, twist);
 }
+
+// ---------- planted notes, and the running pattern ----------
+let planted = [], arpNotes = null, arpAt = 0, arpN = 0, lastRoll = 0; const did = { plants: 0, lo: 1, hi: 0, bl: 1, br: 0 };
+const yNote = m => { let i = 0; while (i < notes.length - 2 && notes[i + 1] <= m) i++; return clamp(mix(yOf(i), yOf(i + 1), (m - notes[i]) / (notes[i + 1] - notes[i])), .11, .9); };
+/** The planted note under the playing hand, if any: pinching there picks it up instead of planting another. */
+const under = () => now.on ? planted.find(p => hands.dist({ x: p.x, y: yNote(p.midi) }, { x: now.x, y: yNote(now.midi) }) < .05) : null;
+function plant(idx = now.idx) {
+  if (!synth) return; const old = under(); if (old) { old.stop(); planted = planted.filter(p => p !== old); rings.push({ t: performance.now(), x: old.x, y: yNote(old.midi), c: old.c }); return; }
+  while (planted.length >= 5) planted.shift().stop();
+  planted.push({ midi: notes[idx], x: now.x, c: colour(idx), name: instrument, t: performance.now(), stop: synth.plant(noteHz(notes[idx]), now.bright) }); did.plants++;
+}
+function clearPlanted() { planted.forEach(p => p.stop()); planted = []; }
+function gestures(t) {
+  if (now.on) { did.lo = Math.min(did.lo, now.idx / notes.length); did.hi = Math.max(did.hi, now.idx / notes.length); did.bl = Math.min(did.bl, now.bright); did.br = Math.max(did.br, now.bright); }
+  // A closing fist also brings thumb and finger together, so a plant needs the other fingers to stay up for a moment.
+  const h = lead; if (h) {
+    if (h.pinched && !h.ui && h.open > .5 && now.on && !pointer.down) { h.since ||= t; h.idx ??= now.idx; if (!h.planted && t - h.since > 110) { h.planted = true; plant(h.idx); } }
+    else if (!h.pinched) { h.since = 0; h.planted = false; h.idx = null; } else if (!h.planted) h.since = 0;
+  }
+  const fists = lead && other && lead.open < .12 && other.open < .12; if (!fists) gestures.at = 0; else { gestures.at ||= t; if (planted.length && t - gestures.at > 450) clearPlanted(); }
+}
+setInterval(() => {                                      // the pattern runs on the audio clock, so it stays even
+  if (!arpNotes || !synth || A.ctx.state !== "running") { arpAt = 0; arpN = 0; return; }
+  const c = A.ctx.currentTime; if (arpAt < c) arpAt = c + .02;
+  while (arpAt < c + .07) { synth.strike(noteHz(Math.round(arpNotes[arpN++ % arpNotes.length])), .34 + .3 * now.level * (arpN % 4 === 1 ? 1 : .6), now.bright, arpAt, { gain: .62, octave: 1 }); arpAt += .145; }
+}, 25);
+document.addEventListener("visibilitychange", () => { if (document.hidden) { clearPlanted(); if (backing !== "Off") setBacking("Off"); } });
+addEventListener("keydown", e => { if (e.key.toLowerCase() === "p" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.target.closest?.("input, select") && now.on) plant(); });
 
 // ---------- controls ----------
 function choose(name) { instrument = name; synth?.use(name); $("about").textContent = INSTRUMENTS[name].about + "."; document.querySelectorAll("#instruments .btn").forEach(b => b.classList.toggle("on", b.dataset.name === name)); try { localStorage.setItem("airInstrument", name); } catch {} play(performance.now()); }
 const stepInstrument = d => choose(INSTRUMENT_NAMES[(INSTRUMENT_NAMES.indexOf(instrument) + d + INSTRUMENT_NAMES.length) % INSTRUMENT_NAMES.length]);
 function setBacking(k) { backing = k; document.querySelectorAll("#backings .btn").forEach(b => b.classList.toggle("on", b.dataset.name === k)); back?.set(k, 48 + S.root - (S.root > 6 ? 12 : 0), !SCALES[S.scale].includes(4)); if (k !== "Off") ensureAudio().catch(() => {}); }
-const bar = () => layoutBar([{ id: "prev", label: "◀", w: .045 }, { id: "pick", label: instrument, w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 }, { id: "backing", label: `Backing: ${backing.toLowerCase()}`, w: .16, on: backing !== "Off" }], [fullscreenButton()]);
+const bar = () => layoutBar([{ id: "prev", label: "◀", w: .045 }, { id: "pick", label: instrument, w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 }, { id: "backing", label: `Backing: ${backing.toLowerCase()}`, w: .16, on: backing !== "Off" }, ...(planted.length ? [{ id: "clear", label: `Clear ${planted.length} planted`, w: .145 }] : [])], [{ id: "guide", label: guide?.active() ? "End guide" : "Guide", w: .095, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(INSTRUMENT_NAMES, 4, { x0: .05, x1: .95, y0: .24, y1: .9 });
 function press(p) {
   if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) choose(t.name); return true; }
   const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ prev: () => stepInstrument(-1), next: () => stepInstrument(1), pick: () => { menuOpen = true; }, backing: () => setBacking(BACKINGS[(BACKINGS.indexOf(backing) + 1) % 3]), fs: session.fullscreen })[b.id]?.(); return true;
+  ({ prev: () => stepInstrument(-1), next: () => stepInstrument(1), pick: () => { menuOpen = true; }, clear: clearPlanted, backing: () => setBacking(BACKINGS[(BACKINGS.indexOf(backing) + 1) % 3]), guide: () => guide.toggle(), fs: session.fullscreen })[b.id]?.(); return true;
 }
 function onPinch(h) { h.ui = press(h.aim); }
 const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
@@ -161,7 +204,7 @@ const chips = (el, names, fn) => names.forEach(n => { const b = document.createE
 chips("instruments", INSTRUMENT_NAMES, choose); chips("backings", BACKINGS, setBacking);
 
 // ---------- drawing ----------
-let trail = [], wave = new Float32Array(1024), rings = [];
+let trail = [], scope = new Float32Array(1024), rings = [];
 const colour = i => rgbOf(hue(i % SCALES[S.scale].length));
 function draw(t) {
   const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = clamp(W / 1000, .7, 1.9);
@@ -175,37 +218,81 @@ function draw(t) {
     g.font = `600 ${Math.round(clamp(W * .013, 11, 20))}px ui-monospace, Menlo, monospace`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = `rgba(${c},${on ? 1 : .6})`; g.fillText(noteName(notes[i]), 8 * zoom, y);
   }
   // the melody drifts away from your hand like ink, thicker where it was louder
-  const yNote = m => { let i = 0; while (i < notes.length - 2 && notes[i + 1] <= m) i++; return clamp(mix(yOf(i), yOf(i + 1), (m - notes[i]) / (notes[i + 1] - notes[i])), .02, .99); };
   const y0 = yNote(now.midi);
   trail.push({ t, x: now.x, y: y0, l: now.level, c: rgb, h: now.harmony }); trail = trail.filter(p => t - p.t < 3200);
   g.lineCap = "butt"; g.globalCompositeOperation = "lighter";
   const px = p => (p.x - (t - p.t) / 1000 * .22) * W;
   for (const [w, a] of [[17, .05], [8, .12], [2.6, .8]]) for (let i = 1; i < trail.length; i++) { const p = trail[i - 1], q = trail[i]; if (p.l < .02 || q.l < .02 || q.t - p.t > 200) continue; const fade = 1 - (t - q.t) / 3200; g.beginPath(); g.moveTo(px(p), p.y * H); g.lineTo(px(q), q.y * H); g.strokeStyle = `rgba(${q.c},${a * fade})`; g.lineWidth = w * zoom * (.35 + q.l); g.stroke(); }
   if (now.on && synth) {                                 // the sound itself, as it leaves the speakers
-    synth.analyser.getFloatTimeDomainData(wave); let s = 0; for (let i = 1; i < 500; i++) if (wave[i - 1] < 0 && wave[i] >= 0) { s = i; break; }
+    synth.analyser.getFloatTimeDomainData(scope); let s = 0; for (let i = 1; i < 500; i++) if (scope[i - 1] < 0 && scope[i] >= 0) { s = i; break; }
     const x0 = now.x * W, span = W - x0, y = y0 * H; g.beginPath();
-    for (let i = 0; i < 260; i++) { const k = i / 259, v = wave[s + i] || 0; const X = x0 + k * span, Y = y + v * step * 2.4 * Math.sin(Math.min(1, k * 6) * Math.PI / 2) * (1 - k * .75); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }
+    for (let i = 0; i < 260; i++) { const k = i / 259, v = scope[s + i] || 0; const X = x0 + k * span, Y = y + v * step * 2.4 * Math.sin(Math.min(1, k * 6) * Math.PI / 2) * (1 - k * .75); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }
     for (const [w, a] of [[7, .1], [2, .75]]) { g.strokeStyle = `rgba(${rgb},${a})`; g.lineWidth = w * zoom; g.stroke(); }
     if (now.idx !== draw.last || !draw.on) rings.push({ t, x: now.x, y: y0, c: rgb });
   }
+  drawPlanted(g, W, H, t, zoom);
   draw.last = now.idx; draw.on = now.on; rings = rings.filter(r => t - r.t < 650);
   for (const r of rings) { const k = (t - r.t) / 650; g.beginPath(); g.arc(r.x * W, r.y * H, (10 + 70 * Math.sqrt(k)) * zoom, 0, 7); g.strokeStyle = `rgba(${r.c},${(1 - k) * .7})`; g.lineWidth = 2.5 * zoom * (1 - k) + .5; g.stroke(); }
   if (now.on) glow(g, now.x * W, y0 * H, (26 + 46 * now.level) * zoom, rgb, .55); g.globalCompositeOperation = "source-over";
 
+  if (session.live()) drawStrip(g, W, H);
   const free = all.filter(h => h.aim.y < .14 || menuOpen);
   for (const h of all) drawHand(g, h, W, H, { color: h === lead ? rgb : T.blueRGB, dots: free.includes(h) ? [] : [h.at || h.palm], pinchRing: free.includes(h) });
   if (other?.at) { g.font = `600 ${Math.round(14 * zoom)}px system-ui`; g.textAlign = "center"; g.fillStyle = `rgba(${T.inkRGB},.9)`; g.fillText(["Raise for harmony", "+ third", "+ fifth", "+ octave"][Math.ceil(now.harmony - .15)] || "", other.at.x * W, other.at.y * H - 30 * zoom); }
   const pts = [...free.map(h => h.aim), ...(pointer.hover ? [pointer] : [])];
   drawBar(g, bar(), pts, W, H);
   if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch an instrument", titleY: .17, current: instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .42); g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .011, 10, 17))}px system-ui`; g.fillText(INSTRUMENTS[t.name].about, x + w / 2, y + h * .64, w * .92); } });
-  drawToast(g, session.toast(), W, H);
+  drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
 }
-function frame() { requestAnimationFrame(frame); const t = performance.now(); hands.prune(t); if (gone) { gone = false; roles(); play(t); } draw(t); }
+function drawPlanted(g, W, H, t, zoom) {                    // glowing seeds, each breathing at its own pace
+  const near = under();
+  for (const p of planted) {
+    const x = p.x * W, y = yNote(p.midi) * H, k = Math.min(1, (t - p.t) / 350), b = .5 + .5 * Math.sin((t - p.t) / 420), r = (9 + 3 * b) * zoom * k;
+    glow(g, x, y, r * 5, p.c, .5 + .2 * b); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = `rgba(${p.c},.95)`; g.fill();
+    for (let i = 0; i < 2; i++) { const u = ((t - p.t) / 1700 + i / 2) % 1; g.beginPath(); g.arc(x, y, r + u * 34 * zoom, 0, 7); g.strokeStyle = `rgba(${p.c},${(1 - u) * .5})`; g.lineWidth = 1.5; g.stroke(); }
+    g.font = `600 ${Math.round(13 * zoom)}px system-ui`; g.textAlign = "center"; g.fillStyle = `rgba(${T.inkRGB},.9)`; g.fillText(p === near ? "Pinch to remove" : p.name, x, y + 27 * zoom);
+  }
+}
+/** Every control, along the bottom: what moves it, and how much of it there is right now. */
+function drawStrip(g, W, H) {
+  const two = !!other, items = [
+    ["Height", now.on ? noteName(now.midi) : "Pitch", now.on ? now.idx / (notes.length - 1) : 0, 1], ["Open hand", "Loudness", now.level, 1], ["Side to side", "Tone", now.on ? now.bright : 0, 1], ["Twist", "Vibrato", now.on ? now.twist : 0, 1],
+    ["Pinch", planted.length ? `${planted.length} planted` : "Plant a note", planted.length / 5, 1], ["Raise", ["Harmony", "+ third", "+ fifth", "+ octave"][two ? Math.ceil(now.harmony - .15) : 0] || "Harmony", now.harmony / 3, 0], ["Open", "Echo", two ? now.echo / .62 : 0, 0], ["Pinch", "Bell pattern", now.arp ? 1 : 0, 0]];
+  const y = .915 * H, h = .07 * H, gap = .006 * W, split = .012 * W, w = (W * .98 - gap * 7 - split) / 8, f = clamp(W * .0115, 9, 19); let x = W * .01;
+  items.forEach(([how, what, v, playing], i) => {
+    if (i === 5) x += split; const rgb = playing ? T.accentRGB : T.blueRGB, live = playing ? !!lead : two; v = clamp(v, 0, 1);
+    g.beginPath(); g.roundRect(x, y, w, h, 9); g.fillStyle = "rgba(14,14,20,.74)"; g.fill(); g.save(); g.clip(); g.fillStyle = `rgba(${rgb},.32)`; g.fillRect(x, y, w * v, h); g.restore();
+    g.strokeStyle = `rgba(${rgb},${live ? .55 : .2})`; g.lineWidth = 1; g.stroke();
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = `500 ${Math.round(f)}px system-ui`; g.fillStyle = `rgba(${T.inkRGB},${live ? .78 : .5})`; g.fillText(how, x + w / 2, y + h * .3, w * .92);
+    g.font = `600 ${Math.round(f * 1.12)}px system-ui`; g.fillStyle = `rgba(${T.inkRGB},${live ? 1 : .6})`; g.fillText(what, x + w / 2, y + h * .7, w * .92); x += w + gap;
+  });
+}
+function frame() { requestAnimationFrame(frame); guide.frame(performance.now()); const t = performance.now(); hands.prune(t); if (gone) { gone = false; roles(); play(t); } draw(t); }
 
 $("scale").value = "Major pentatonic"; read();
 let saved; try { saved = localStorage.getItem("airInstrument"); } catch {}
-choose(INSTRUMENTS[saved] ? saved : "Strings"); setBacking("Off"); requestAnimationFrame(frame);
-window.__air = { hands, now, choose, setBacking, ensureAudio, audio: () => A, synth: () => synth, pointer, play, bar, tiles, instrument: () => instrument, session, notes: () => notes };
+choose(INSTRUMENTS[saved] ? saved : "Strings"); setBacking("Off");
+const rgbN = i => rgbOf(hue(i)), lanes = (g, W, H) => { [.25, .45, .65, .85].forEach((y, i) => { g.strokeStyle = `rgba(${rgbN(i)},.55)`; g.lineWidth = 2; g.beginPath(); g.moveTo(W * .08, H * y); g.lineTo(W * .92, H * y); g.stroke(); }); };
+const upDown = t => [{ x: .5, y: .5 + .22 * (wave(t, 2.6) - .5) * 2, size: .24, under: lanes }], openClose = t => [{ x: .5, y: .5, size: .3, fist: wave(t, 1.8) }];
+const seed = t => [{ x: .5, y: .5, size: .3, pinch: hold(t), under(g, W, H, rgb) { const on = (t / 2.4) % 1 > .32; if (on) { g.beginPath(); g.arc(W * .68, H * .42, H * .07, 0, 7); g.fillStyle = `rgba(${rgb},.55)`; g.fill(); } } }];
+const second = f => t => [{ x: .74, y: .5, size: .2, alpha: .45 }, { x: .28, left: true, size: .24, y: .5, ...f(t) }];
+let began = {};
+const start = () => { Object.assign(did, { lo: 1, hi: 0, bl: 1, br: 0, plants: 0 }); began = { instrument }; };
+guide = session.guide = makeGuide({ page: "air", title: "Play music with your bare hands", start: session.startCamera, live: session.live, seen: () => hands.list().length > 0,
+  moves: [{ name: "Raise an open hand: higher is higher", demo: upDown }, { name: "Close it for silence", demo: openClose }, { name: "Pinch to leave a note ringing", demo: seed }, { name: "Your other hand adds harmony", demo: second(t => ({ y: .8 - .4 * wave(t, 2.8) })) }],
+  steps: [
+    { title: "Raise an open hand", text: "Palm to the camera, about an arm's length away.", demo: t => [{ x: .5, y: .62 - .12 * wave(t, 2), size: .3 }], done: () => now.on, won: "That's you playing." },
+    { title: "Move it up and down", text: "Each line is a note. They all sound good together.", demo: upDown, begin: start, done: () => did.hi - did.lo > .4 },
+    { title: "Close your hand", text: "A fist is silence. Open slowly to fade a note in.", demo: openClose, done: () => lead && !now.on },
+    { title: "Slide side to side", text: "Left is mellow, right is bright.", demo: t => [{ x: .28 + .44 * wave(t, 2.6), y: .5, size: .26 }], begin: start, done: () => did.br - did.bl > .35 },
+    { title: "Twist your wrist", text: "Turn your hand edge-on, as if turning a doorknob, for vibrato.", demo: t => [{ x: .5, y: .5, size: .3, twist: wave(t, 1.7) }], done: () => now.on && now.twist > .6 },
+    { title: "Plant a note", text: "Touch thumb to finger and keep the other fingers up. The note stays while you play on.", demo: seed, begin: start, done: () => did.plants > 0, won: "It's yours. Pinch it again to remove it.", linger: 2600 },
+    { title: "Raise your other hand", text: "Higher adds more: a third, a fifth, then an octave.", demo: second(t => ({ y: .8 - .4 * wave(t, 2.8) })), done: () => now.on && now.harmony > 1.2 },
+    { title: "Pinch that other hand", text: "Hold the pinch, and the harmony becomes a pattern of bells.", demo: second(t => ({ pinch: hold(t) })), done: () => now.arp, linger: 2600 },
+    { title: "Change instruments", text: "Pinch an arrow at the top. Planted notes keep their old sound, so you can build layers.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], begin: start, done: () => began.instrument !== instrument, won: "You're ready. Have fun.", linger: 2200 },
+  ] });
+requestAnimationFrame(frame);
+window.__air = { guide, planted: () => planted, plant, clearPlanted, hands, now, choose, setBacking, ensureAudio, audio: () => A, synth: () => synth, pointer, play, bar, tiles, instrument: () => instrument, session, notes: () => notes };
 </script>
 </body>
 </html>

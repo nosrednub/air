@@ -30,7 +30,6 @@
         <div class="stage" id="stage">
           <video id="video" playsinline muted></video>
           <canvas id="overlay"></canvas>
-          <div class="placeholder low" id="placeholder"><span>Start the camera, or sweep the mouse across a chord.</span></div>
         </div>
       </div>
       <div id="status" role="status">Ready.</div>
@@ -79,6 +78,7 @@
 import { T, hue, rgbOf } from "./js/theme.js";
 import { Hands, clamp, mix, drawHand, glow } from "./js/hands.js";
 import { makeSession } from "./js/session.js";
+import { makeGuide, drawNudge, wave, hold } from "./js/guide.js";
 import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
 import { hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
 
@@ -93,7 +93,8 @@ const session = makeSession({ page: "strings", hands, ensureAudio, tips: "Sweep 
 const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dist(p, q);
 
 // ---------- strings ----------
-let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false;
+let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
+const did = { chords: new Set(), up: 0, down: 0, edits: 0 };      // what the player has tried, for the guide
 const S = {};
 const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
 const save = () => { try { localStorage.setItem("airStrings", snapshot()); } catch {} };
@@ -213,6 +214,7 @@ function strum(h) {
   }
   if (!hits.length) return;
   hits.sort((a, b) => a.when - b.when);
+  hits.forEach(x => x.s.chord && did.chords.add(x.s.gid)); if (h.vel.y > 0) did.down++; else did.up++;
   for (const hit of hits) {                           // spread a sweep that crossed several strings between two frames
     const level = loud(hit.speed); pluck(hit.s, hit.u, level, Math.min(.06, hit.when - hits[0].when));
     const c = rgbOf(hit.s.gid ? gs.get(hit.s.gid).color : noteHue(hz(hit.s)));
@@ -262,7 +264,7 @@ function drop(h) {
   } else if (g.was) {
     const crushed = g.kind === "end" && len(g.s) < MIN_LEN * .7;
     if ((inTrash(h.aim) && g.kind !== "end") || crushed) { remove(held(g)); status(`${g.kind === "chord" ? "Chord" : "String"} removed. Undo brings it back.`); }
-    if (snapshot() !== g.before) history.push(g.before);
+    if (snapshot() !== g.before) { history.push(g.before); did.edits++; }
   }
   h.grab = null; save();
 }
@@ -278,13 +280,13 @@ const bar = () => layoutBar([
   { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 },
   ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
-], [fullscreenButton()]);
+], [{ id: "guide", label: guide?.active() ? "End guide" : "Guide", w: .095, on: guide?.active() }, fullscreenButton()]);
 const tiles = () => gridTiles(SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .95 });
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
 function press(p) {
   if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadSet(t.name); return true; }
   const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, fs: session.fullscreen })[b.id]?.();
+  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, guide: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -410,19 +412,35 @@ function draw(now) {
     g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .4);
     g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
   } });
-  drawToast(g, session.toast(), W, H);
+  drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
   for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.tip.y < .13 ? { pinchRing: true, dots: [] } : { dots: [8], color: T.inkRGB });
 }
 let uiAt = 0;
 function frame(now) {
-  requestAnimationFrame(frame); hands.prune(performance.now()); draw(performance.now());
+  requestAnimationFrame(frame); guide.frame(now); hands.prune(performance.now()); draw(performance.now());
   if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#presets .btn").forEach(b => b.classList.toggle("on", b.dataset.name === preset)); }
 }
 
 read();
 try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet("Pop", true); } catch { loadSet("Pop", true); }
+
+const lines = (g, W, H, rgb) => { g.lineWidth = 2; for (let i = 0; i < 4; i++) { g.strokeStyle = `rgba(${rgb},.5)`; g.beginPath(); g.moveTo(W * .12, H * (.32 + i * .13)); g.lineTo(W * .88, H * (.32 + i * .13)); g.stroke(); } };
+const strumDemo = (sec, n = 1) => t => [{ x: n > 1 ? .3 + .4 * (Math.floor(t / sec) % 2) : .5, y: .5 + .3 * wave(t, sec), size: .27, under: lines }];
+const pullDemo = t => { const k = wave(t, 3), c = hold(t, 3); return [{ x: .62 + .16 * k, y: .56, size: .27, pinch: Math.max(c, k > .1 ? 1 : 0), under(g, W, H, rgb) { g.strokeStyle = `rgba(${rgb},.9)`; g.lineWidth = 2; g.beginPath(); g.moveTo(W * .14, H * .43); g.lineTo(W * (.77 + .16 * k), H * .43); g.stroke(); } }]; };
+let mark = 0;
+guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords in the air", start: session.startCamera, live: session.live, seen: () => hands.list().length > 0,
+  moves: [{ name: "Sweep through a chord to strum it", demo: strumDemo(1.6) }, { name: "Move between chords", demo: strumDemo(1.5, 2) }, { name: "Edit: pinch a string's end to stretch it", demo: pullDemo }],
+  steps: [
+    { title: "Hold up a hand", text: "Your index finger is the pick. The bright dot shows where it is.", demo: t => [{ x: .5, y: .5, size: .3 }], done: () => hands.list().length > 0 },
+    { title: "Strum a chord", text: "Sweep your finger down through any box of strings.", demo: strumDemo(1.6), begin() { did.chords.clear(); }, done: () => did.chords.size > 0 },
+    { title: "Now up and down", text: "Go back and forth. Sweep faster to play louder.", demo: strumDemo(.9), begin() { did.up = did.down = 0; }, done: () => did.up > 2 && did.down > 2 },
+    { title: "Change chords", text: "Play three different ones.", demo: strumDemo(1.4, 2), begin() { did.chords.clear(); }, done: () => did.chords.size > 2 },
+    { title: "Open Edit mode", text: "Pinch thumb and finger together on “Edit strings”, top left. Or press E.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => mode === "edit", won: "You're in Edit mode." },
+    { title: "Stretch a string", text: "Pinch the dot at the end of a string and pull. Longer is lower. You can also pinch the middle to move it, or empty space to make one.", demo: pullDemo, begin() { did.edits = 0; if (mode !== "edit") setMode("edit"); }, done: () => did.edits > 0 },
+    { title: "Back to playing", text: "Pinch “Done editing”, or press E. The arrows at the top change the chord set.", demo: t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], done: () => mode === "play", won: "You're ready. Have fun." },
+  ], onEnd() { if (mode === "edit") setMode("play"); } });
 requestAnimationFrame(frame);
-window.__air = { hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
+window.__air = { guide, hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
 </script>
 </body>
 </html>

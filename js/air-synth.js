@@ -56,12 +56,20 @@ export class AirSynth {
   }
   setEcho(v) { this.echo.gain.setTargetAtTime(v, this.ctx.currentTime, .06); }
   /** notes: [{ hz, level }] melody first. level 0..1. glide: seconds for pitch to settle. */
-  play(notes, bright, glide) { const m = Math.pow(2, this.patch.octave || 0); this.voices.forEach((v, i) => v.set(notes[i] ? { hz: notes[i].hz * m, level: notes[i].level } : { level: 0 }, bright, glide)); }
+  play(notes, bright, glide, twist = 0) { const m = Math.pow(2, this.patch.octave || 0); this.voices.forEach((v, i) => v.set(notes[i] ? { hz: notes[i].hz * m, level: notes[i].level } : { level: 0 }, bright, glide, twist)); }
+  /** Leaves a note sounding on its own, in the current instrument, until the returned stop() is called. */
+  plant(hz, bright) {
+    const patch = this.patch, hz1 = hz * Math.pow(2, patch.octave || 0);
+    if (patch.struck) { const ring = () => this.strike(hz, .5, bright, 0, patch); ring(); const id = setInterval(ring, 1700); return () => clearInterval(id); }
+    const v = new Voice(this.ctx, { ...patch, attack: Math.max(.12, patch.attack), release: .6 }, this.mix, this.noiseBuffer, 1 + Math.floor(Math.random() * 3)); v.set({ hz: hz1, level: .5 }, bright * .7, .01);
+    const swell = setInterval(() => v.set({ hz: hz1, level: .42 + .1 * Math.sin(performance.now() / 1900 + hz) }, bright * .7, .05), 200);
+    return () => { clearInterval(swell); v.stop(1); };
+  }
   /** One bell: two-operator FM, whose overtones fade faster than its body, like struck glass. */
-  strike(hz, level, bright) {
-    const c = this.ctx, t = c.currentTime; hz *= Math.pow(2, this.patch.octave || 0);
+  strike(hz, level, bright, when = 0, patch = this.patch) {
+    const c = this.ctx, t = Math.max(when, c.currentTime); hz *= Math.pow(2, patch.octave || 0);
     const out = c.createGain(), pan = c.createStereoPanner(), dur = Math.min(5, 3.2 * Math.pow(440 / hz, .3)); pan.pan.value = (Math.random() - .5) * .5;
-    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(level * this.patch.gain * .7, t + .004); out.gain.setTargetAtTime(0, t + .006, dur * .28); out.connect(pan); pan.connect(this.mix);
+    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(level * patch.gain * .7, t + .004); out.gain.setTargetAtTime(0, t + .006, dur * .28); out.connect(pan); pan.connect(this.mix);
     for (const [ratio, index, g, decay] of [[3.5, 1.1 + bright * 2.4, .7, .5], [1.0007, .5 + bright, .4, 1.1], [7.1, .5 + bright, .12, .15]]) {
       const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), cg = c.createGain();
       car.frequency.value = hz; mod.frequency.value = hz * ratio; mg.gain.setValueAtTime(hz * index, t); mg.gain.setTargetAtTime(0, t, decay * .5); cg.gain.value = g;
@@ -84,12 +92,13 @@ class Voice {
   osc(type, detune, level, dest) { const o = this.ctx.createOscillator(), g = this.gain(level); o.type = type; o.detune.value = detune; o.connect(g); g.connect(dest); o.start(); this.nodes.push(o); this.pitched.push(o); o.level = g; return o; }
   noise(level, dest, band, q) { const s = this.ctx.createBufferSource(), g = this.gain(level); s.buffer = this.noiseBuffer; s.loop = true; s.start(0, Math.random()); this.nodes.push(s); if (band) { const b = this.filter("bandpass", band, q); s.connect(b); b.connect(g); g.band = b; } else s.connect(g); if (dest) g.connect(dest); return g; }
   shaper(drive) { const s = this.ctx.createWaveShaper(), n = 1025, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * drive) / Math.tanh(drive); } s.curve = c; s.oversample = "2x"; return s; }
-  set({ hz, level }, bright, glide) {
+  set({ hz, level }, bright, glide, twist = 0) {
     const t = this.ctx.currentTime, on = level > .004;
     if (hz) { const jump = this.level <= .004 && t - (this.offAt || 0) > .15; this.setPatch({ hz, bright }, (p, v) => jump ? p.setValueAtTime(v, t) : p.setTargetAtTime(v, t, Math.max(.006, glide))); }
     if (on && this.level <= .004) this.since = t; if (!on && this.level > .004) this.offAt = t;
     this.amp.gain.setTargetAtTime(on ? level * this.patch.gain : 0, t, (level > this.level ? this.patch.attack : this.patch.release) / 2.5);
-    this.vib.gain.setTargetAtTime(on ? this.patch.vib * Math.min(1, Math.max(0, (t - this.since - .25) / .8)) : 0, t, .1);
+    this.vib.gain.setTargetAtTime(on ? this.patch.vib * Math.min(1, Math.max(0, (t - this.since - .25) / .8)) + twist * 75 : 0, t, .06);      // cents: a player's vibrato, plus the twist of your wrist
+    this.lfo.frequency.setTargetAtTime(5.1 + twist * 1.6, t, .1);
     this.level = level;
   }
   stop(sec) { const t = this.ctx.currentTime; this.amp.gain.setTargetAtTime(0, t, sec / 4); setTimeout(() => { this.nodes.forEach(n => { try { n.stop(); } catch {} }); this.pan.disconnect(); }, sec * 1000 + 60); }
