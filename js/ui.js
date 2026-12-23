@@ -154,8 +154,8 @@ function phoneBar(all) {
   const y0 = 7 / H, y1 = BAR - 5 / H, want = phone.wants?.[lesson], lit = rest.some(i => i.glow), hint = id => want === id || (id === "more" && !phone.more && (lit || (want && !phone.shown.has(want)))); let x = m;
   const out = row.map(i => { const w = unit * share(i); if (i === more) x = 1 - m - w; const o = { ...i, x0: x, x1: x + w, y0, y1, wanted: hint(i.id) }; x += w + gap; return o; });
   if (phone.more) {
-    const list = rest, cols = tall ? 2 : 3, rows = Math.ceil(list.length / cols), g = 10, top = BAR * H + 14, w = (W - 20 - g * (cols - 1)) / cols, h = Math.min(150, (H - top - 14 - g * (rows - 1)) / rows);
-    list.forEach((i, n) => { const X = 10 + n % cols * (w + g), Y = top + Math.floor(n / cols) * (h + g); out.push({ ...i, tile: true, x0: X / W, x1: (X + w) / W, y0: Y / H, y1: (Y + h) / H, wanted: hint(i.id) }); });
+    const range = all.find(i => i.id === "range")?.label, list = rest, cols = tall ? 2 : 3, rows = Math.ceil(list.length / cols), g = 10, top = BAR * H + 14, w = (W - 20 - g * (cols - 1)) / cols, h = Math.min(150, (H - top - 14 - g * (rows - 1)) / rows);
+    list.forEach((i, n) => { const X = 10 + n % cols * (w + g), Y = top + Math.floor(n / cols) * (h + g); out.push({ ...i, label: range && (i.id === "up" || i.id === "down") ? `${i.label}  ${range}` : i.label, tile: true, x0: X / W, x1: (X + w) / W, y0: Y / H, y1: (Y + h) / H, wanted: hint(i.id) }); });
   }
   return out;
 }

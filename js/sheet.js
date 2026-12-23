@@ -1,11 +1,12 @@
 // Panels made of ordinary HTML that hands can work as well as a mouse or finger can: pinch a button to press it,
 // pinch a slider and move to drag it, pinch empty space and move to scroll. Used by Settings and the tutorial list.
+import { phone } from "./phone.js";
 const CONTROLS = "button, a[href], input[type=range], input[type=checkbox], summary";
 const shown = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled; };
 
 /** Lets hands work `panel`. aims() returns the hands. Call frame() every frame while the panel is open. */
 export function makeReach({ stage, panel, aims }) {
-  const dots = [0, 1].map(() => { const d = document.createElement("div"); d.className = "cursor"; d.hidden = true; stage.append(d); return d; }), holds = new Map();
+  const dots = [0, 1].map(() => { const d = document.createElement("div"); d.className = "cursor"; d.hidden = true; stage.append(d); return d; }), holds = new Map(), free = new Set();      // free: on a phone, hands that have been away from the edges since the panel opened, so one just resting low doesn't scroll it
   const at = h => { const r = stage.getBoundingClientRect(); return { x: r.left + h.aim.x * r.width, y: r.top + h.aim.y * r.height }; };
   /** The control at a point, or the closest one within a fingertip of it. */
   function near(p) {
@@ -26,10 +27,11 @@ export function makeReach({ stage, panel, aims }) {
       for (const id of holds.keys()) if (!list.some(h => h.id === id && h.pinched)) holds.delete(id);
       for (const h of list) {
         const p = at(h), e = near(p);
-        if (!h.pinched) { if (e) hot.add(e); push = h.aim.y > .93 ? 1 : h.aim.y < .05 ? -1 : push; continue; }
+        if (!h.pinched) { if (e) hot.add(e); if (!phone.on || (h.aim.y < .85 && h.aim.y > .12)) free.add(h.id); if (free.has(h.id)) push = h.aim.y > .93 ? 1 : h.aim.y < .05 ? -1 : push; continue; }
         const hold = holds.get(h.id); if (!hold) { holds.set(h.id, { e: e?.type === "range" ? e : null, scroll: !e, y: p.y }); if (e?.type !== "range") continue; }
         const now = holds.get(h.id); if (now.e) { slide(now.e, p.x); hot.add(now.e); } else if (now.scroll) { panel.scrollTop += (now.y - p.y) * 1.4; now.y = p.y; }
       }
+      if (!open) free.clear();
       if (open) { if (push) panel.scrollTop += push * 6; panel.querySelectorAll(CONTROLS).forEach(e => (e.type === "checkbox" ? e.closest("label") || e : e).classList.toggle("hot", hot.has(e))); }
     },
   };

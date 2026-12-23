@@ -34,7 +34,7 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
 .coach-go { grid-area: go; grid-auto-flow: column; gap: 8px; } .coach-go .btn { min-height: 40px; padding: 0 14px; font-size: 15px; }
 
 /* every lesson, as big tiles */
-.library { inset: 0; background: #0f1017; touch-action: pan-y; overscroll-behavior: contain; } .library-in { padding: 14px 14px 30px; } .library header { gap: 10px; } .library h2 { font-size: 24px; } .library header p { flex: 1 0 100%; order: 5; font-size: 16px; }
+.library { inset: 0; background: #0f1017; box-shadow: 0 0 0 100px #0f1017; touch-action: pan-y; overscroll-behavior: contain; } .library-in { padding: 14px 14px 30px; } .library header { gap: 10px; } .library h2 { font-size: 24px; } .library header p { flex: 1 0 100%; order: 5; font-size: 16px; }
 .library header h2 { flex: 1; } .library header .btn { min-height: 46px; padding: 0 18px; }
 .lib-grid { display: block; } .lib-grid section { margin-bottom: 16px; } .lib-grid h3 { font-size: 16px; } .library .move { width: calc(50% - 5px); font-size: 17px; padding: 8px 8px 12px; } .library .move canvas { height: 84px; }
 
