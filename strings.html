@@ -4,16 +4,16 @@
 <meta charset="UTF-8">
 <script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play the Strings · Air Instruments</title>
+<title>Air · Strings</title>
 <meta name="description" content="Strum guitar chords in the air with your hand and a webcam.">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="brand" href="index.html">Air Instruments</a>
-    <nav class="tabs" aria-label="Instruments"><a href="index.html">Air</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a></nav>
-    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="movesBtn" class="btn small">Tutorial</button><button id="fsBtn" class="btn small">Full screen</button></div>
+    <a class="brand" href="index.html">Air</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a><a href="control.html">Control</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
     <h1 class="sr">Play the strings</h1>
@@ -21,16 +21,13 @@
       <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
     </div>
     <div class="dock">
-      <div class="line">
-        <div class="field grow"><span>Chords</span><div class="seg" id="presets" role="group" aria-label="Chord set"></div></div>
-        <button id="modeBtn" class="btn small">Edit strings</button><button id="undoBtn" class="btn small">Undo</button><button id="clearBtn" class="btn small">Clear</button>
-        <div class="field"><label for="sound">Plays like</label><select id="sound"></select></div>
-        <details class="pop"><summary class="btn small">Sound</summary><div class="pop-in">
-          <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25"><label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1"><label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1"><label class="check"><input type="checkbox" id="snap"> New strings snap to a note</label>
-          <div id="latency" class="help"></div>
-          <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="strum G ten times"><button id="recBtn" class="btn small">Record 10 seconds</button></details>
-        </div></details>
-      </div>
+      <section class="wide"><h3>Chords</h3><div class="seg" id="presets" role="group" aria-label="Chord set"></div><div class="row"><button id="modeBtn" class="btn">Edit strings</button><button id="undoBtn" class="btn">Undo</button><button id="clearBtn" class="btn">Clear</button></div></section>
+      <section><h3>Sound</h3><div class="pick"><label for="sound">Plays like</label><select id="sound"></select></div><label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"><label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25"><label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1"></section>
+      <section><h3>Playing</h3><label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1"><label class="check"><input type="checkbox" id="snap"> New strings snap to a note</label></section>
+      <section><h3>Camera</h3>
+        <div id="latency" class="help"></div>
+        <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="strum G ten times"><button id="recBtn" class="btn">Record 10 seconds</button></details>
+      </section>
     </div>
     <p id="status" class="sr" role="status"></p>
   </main>
@@ -137,7 +134,8 @@ const SOUNDS = {
   "Sitar": { gain: 1.7, tone: { pick: 1.3, bright: 1.14, ring: 1.3, apart: 1.0012, buzz: 1 }, body: [["highpass", 80, .7, 0], ["peaking", 150, 2, 3], ["peaking", 520, 1.6, 3], ["peaking", 1800, 1, 4], ["peaking", 3600, 1, 4], ["highshelf", 9000, .7, -3]] },
   "Harp": { gain: .65, tone: { pick: .6, scrape: .15, bright: .98, ring: 1.1, apart: 1.0001 }, body: [["highpass", 50, .7, 0], ["peaking", 140, 1.2, 3], ["peaking", 300, 1.2, 3], ["peaking", 700, 1, 1], ["peaking", 2000, 1, 0], ["highshelf", 5000, .7, -4]] },
   "Bass": { gain: .9, octave: -1, tone: { pick: .5, scrape: .4, bright: .82, ring: .7, apart: 1.0002 }, body: [["highpass", 32, .7, 0], ["peaking", 80, 1.2, 4], ["peaking", 160, 1.4, 2], ["peaking", 700, 1, 2], ["peaking", 1600, 1, 1], ["highshelf", 4000, .7, -6]] },
-  "Piano": { gain: .85, piano: true, body: [["highpass", 35, .7, 0], ["peaking", 110, 1, 1], ["peaking", 250, 1, 1], ["peaking", 500, 1, 0], ["peaking", 2600, 1, 1], ["highshelf", 8000, .7, -1]] },
+  "Piano": { gain: .85, piano: "piano", body: [["highpass", 35, .7, 0], ["peaking", 110, 1, 1], ["peaking", 250, 1, 1], ["peaking", 500, 1, 0], ["peaking", 2600, 1, 1], ["highshelf", 8000, .7, -1]] },
+  "Dulcimer": { gain: .85, piano: "dulcimer", body: [["highpass", 35, .7, 0], ["peaking", 110, 1, 1], ["peaking", 250, 1, 1], ["peaking", 500, 1, 0], ["peaking", 2600, 1, 1], ["highshelf", 8000, .7, -1]] },
 }, SOUND_NAMES = Object.keys(SOUNDS);
 const midi = new Midi(); let sound = "Steel guitar"; try { const n = localStorage.getItem("airStringSound"); if (SOUNDS[n]) sound = n; } catch {}
 /** What a string really sounds: its own pitch, moved by the instrument's register. */
@@ -155,10 +153,10 @@ function ensureAudio() {
     for (const [type, f, q, gain] of GUITAR) {
       const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; last.connect(b); last = b; body.push(b);
     }
-    last.connect(level); level.connect(a.bus); A = { ...a, node, body, level, piano: new Piano(ctx, body[0]) }; tuneBody(); A.setMute(midi.on && midi.mute); await resume; return ctx;
+    last.connect(level); level.connect(a.bus); A = { ...a, node, body, level, struck: { piano: new Piano(ctx, body[0]), dulcimer: new Piano(ctx, body[0], "dulcimer") }, get piano() { return this.struck[SOUNDS[sound].piano || "piano"]; } }; tuneBody(); A.setMute(midi.on && midi.mute); await resume; return ctx;
   })().catch(e => { building = null; status(e.message, "err"); throw e; }).then(async ctx => { if (ctx.state === "suspended") await ctx.resume(); return ctx; });
 }
-const damp = s => { for (const id of [s.id, s.id + "+"]) A?.node.port.postMessage({ type: "damp", id, fast: true }); A?.piano.stop(s.id); midi.end(s.id); s.vib = null; };
+const damp = s => { Object.values(A?.struck || {}).forEach(p => p.stop(s.id)); for (const id of [s.id, s.id + "+"]) A?.node.port.postMessage({ type: "damp", id, fast: true }); midi.end(s.id); s.vib = null; };
 const retune = s => { const f = sounding(s); midi.tune(s.id, f); A?.piano.tune(s.id, f); A?.node.port.postMessage({ type: "tune", id: s.id, f }); A?.node.port.postMessage({ type: "tune", id: s.id + "+", f: f * 2 }); };
 let plucks = 0;
 function pluck(s, pos, level, delay = 0) {
@@ -270,19 +268,19 @@ function onDrag(h) { if (mode === "edit") drag(h); }
 function onDrop(h) { if (h.grab?.kind !== "ui") drop(h); h.grab = null; }
 function onLost(h) { if (h.grab?.was) drop(h); strings.forEach(s => delete s.side[h.id]); }
 
-const bar = () => !(session.live() || isFull()) ? [] : layoutBar([
+const bar = () => !guide?.ready() ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
   { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen === "sets" }, { id: "next", label: "▶", w: .045 },
   ...(mode === "play" ? [{ gap: .012 }, { id: "sound", label: sound, w: .15, on: menuOpen === "sound" }] : []),
   ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
-], [{ id: "moves", label: guide?.active() ? "End lesson" : "Tutorial", w: .1, on: guide?.active() }, fullscreenButton()]);
-const tiles = () => gridTiles(menuOpen === "sound" ? SOUND_NAMES : SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .88 });
+], [guide?.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
+const tiles = () => gridTiles(menuOpen === "sound" ? SOUND_NAMES : SET_NAMES, menuOpen === "sound" ? 5 : 3, { x0: .06, x1: .94, y0: .2, y1: .88 });
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
 function press(p) {
   if (guide?.press(p.x, p.y)) return true;
   if (menuOpen) { const t = tileAt(p, tiles()), m = menuOpen; if (t || barAt(p, bar())) menuOpen = false; if (t) m === "sound" ? setSound(t.name) : loadSet(t.name); return true; }
   const b = barAt(p, bar()); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = "sets"; }, sound: () => { menuOpen = "sound"; }, undo: history.undo, clear, moves: () => guide.toggle(), fs: session.fullscreen })[b.id]?.();
+  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = "sets"; }, sound: () => { menuOpen = "sound"; }, undo: history.undo, clear, moves: () => guide.toggle(), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {

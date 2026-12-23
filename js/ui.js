@@ -6,7 +6,7 @@ export const BAR = 0.095;                    // button bar height, in view heigh
 export const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 export const hitRect = (p, r, pad = 0) => !!p && p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
 /** The bar button at p. A hand reaching for the very top starts to leave the camera's view, so anywhere just below a button counts too. */
-export const barAt = (p, items) => p && p.y < BAR + .035 ? items.find(b => p.x >= b.x0 - .004 && p.x <= b.x1 + .004) : null;
+export const barAt = (p, items) => p && p.y < BAR + .035 ? items.find(b => !b.plain && p.x >= b.x0 - .004 && p.x <= b.x1 + .004) : null;
 /** The menu tile at p, or the nearest one when p is in the gap between two. */
 export const tileAt = (p, tiles) => { if (!p) return null; let best = null, d = .022; for (const t of tiles) { const k = Math.hypot(Math.max(t.x0 - p.x, 0, p.x - t.x1), Math.max(t.y0 - p.y, 0, p.y - t.y1)); if (k < d) { d = k; best = t; } } return best; };
 /**
@@ -56,7 +56,9 @@ export function drawBar(g, items, aims, W, H) {
   g.fillStyle = "rgba(10,10,12,.5)"; g.fillRect(0, 0, W, BAR * H);
   g.font = `600 ${Math.round(clamp(W * .0135, 11, 19))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   for (const it of items) {
+    if (it.plain) { g.fillStyle = "rgba(255,255,255,.6)"; g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W); continue; }
     const hot = aims.some(p => barAt(p, items) === it);
+    if (it.glow) { const k = .5 + .5 * Math.sin(performance.now() / 260); for (const [w, a] of [[14, .16], [7, .3]]) { g.beginPath(); g.roundRect(it.x0 * W, it.y0 * H, (it.x1 - it.x0) * W, (it.y1 - it.y0) * H, 10); g.strokeStyle = `rgba(${T.accentRGB},${a * (.4 + k)})`; g.lineWidth = w; g.stroke(); } }      // the button a lesson is talking about
     roundBox(g, it, W, H, 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
     g.fillStyle = hot || it.on ? T.accent : T.ink;
     g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W * .9);

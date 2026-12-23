@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>/* browsers only allow the camera over https */ if (location.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air · Control</title>
+<meta name="description" content="Shape sounds in your music software with your hands: a MIDI controller played in the air with a webcam.">
+<meta property="og:title" content="Air"><meta property="og:description" content="A synth, guitar strings and a drum kit you play in the air with your hands and a webcam."><meta property="og:type" content="website">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="index.html">Air</a>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html">Strings</a><a href="drums.html">Drums</a><a href="control.html" class="on" aria-current="page">Control</a></nav>
+    <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
+  </header>
+  <main>
+    <h1 class="sr">Control your music software</h1>
+    <div class="stageWrap" id="stageWrap">
+      <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+    </div>
+    <div class="dock">
+      <section><h3>Layout</h3><div class="seg" id="layouts" role="group" aria-label="Layout"></div><button id="resetBtn" class="btn">Reset this layout</button></section>
+      <section><h3>Movement</h3><div class="pick"><label for="chan">Channel</label><select id="chan"></select></div><span class="cap">When a hand leaves</span><div class="seg" id="leaves" role="group" aria-label="When a hand leaves"></div><label for="drag">Orbit: how soon the ball slows</label><input id="drag" type="range" min="0" max="1" step="0.01" value="0.25"></section>
+      <section><h3>Camera</h3>
+        <div id="latency" class="help"></div>
+        <details class="rec"><summary>Something feels off?</summary><p class="help">Record 10 seconds of hand positions (numbers only, never video) to help tune the tracking.</p><label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="raise both hands"><button id="recBtn" class="btn">Record 10 seconds</button></details>
+      </section>
+    </div>
+    <p id="status" class="sr" role="status"></p>
+  </main>
+</div>
+
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.querySelector("main"); s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
+<script type="module" src="js/control.js"></script>
+</body>
+</html>

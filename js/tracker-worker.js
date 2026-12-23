@@ -8,7 +8,7 @@ async function init({ bundle, wasm, model }) {
   const files = await FilesetResolver.forVisionTasks(wasm);
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: model, delegate }, runningMode: "VIDEO", numHands: 2,
-    minHandDetectionConfidence: .5, minHandPresenceConfidence: .4, minTrackingConfidence: .4,
+    minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,      // any looser and a face with glasses can pass for a hand
   });
   let delegate = "GPU";
   try { landmarker = await make("GPU"); } catch { delegate = "CPU"; landmarker = await make("CPU"); }

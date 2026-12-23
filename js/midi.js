@@ -7,7 +7,8 @@ const SUPPORTED = "requestMIDIAccess" in navigator, KEY = "airMidi", clampInt = 
 const hzToMidi = hz => 69 + 12 * Math.log2(hz / 440);
 
 export class Midi {
-  constructor() { this.out = null; this.access = null; this.mpe = true; this.mute = false; this.slide = false; this.voices = new Set(); this.held = new Map(); this.next = 0; this.sent = 0; this.changed = () => {}; try { Object.assign(this, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {} }
+  /** plain: a controller that only sends control changes, so it leaves the note settings alone. */
+  constructor({ plain = false } = {}) { this.plain = plain; this.out = null; this.access = null; this.mpe = true; this.mute = false; this.slide = false; this.voices = new Set(); this.held = new Map(); this.next = 0; this.sent = 0; this.changed = () => {}; try { Object.assign(this, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {} }
   get on() { return !!this.out; }
   get range() { return this.mpe ? 48 : 2; }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ want: this.want, mpe: this.mpe, mute: this.mute })); } catch {} }
@@ -20,7 +21,7 @@ export class Midi {
   set(key, v) { this.panic(); this[key] = v; this.save(); this.setup(); this.changed(); }
   leave() { this.panic(); this.out = null; this.access && (this.access.onstatechange = null); this.access = null; this.want = null; this.save(); this.changed(); }
   /** Tells the receiver which channels to expect and how far a full bend goes. */
-  setup() { const rpn = (ch, n, v) => { this.send(0xb0 | ch, 101, 0); this.send(0xb0 | ch, 100, n); this.send(0xb0 | ch, 6, v); this.send(0xb0 | ch, 38, 0); }; if (!this.out) return; rpn(0, 6, this.mpe ? 15 : 0); for (let c = this.mpe ? 1 : 0; c < 16; c++) if (this.mpe || c !== 9) rpn(c, 0, this.range); }
+  setup() { const rpn = (ch, n, v) => { this.send(0xb0 | ch, 101, 0); this.send(0xb0 | ch, 100, n); this.send(0xb0 | ch, 6, v); this.send(0xb0 | ch, 38, 0); }; if (!this.out || this.plain) return; rpn(0, 6, this.mpe ? 15 : 0); for (let c = this.mpe ? 1 : 0; c < 16; c++) if (this.mpe || c !== 9) rpn(c, 0, this.range); }
   send(a, b, c, at) { if (!this.out) return; try { this.out.send(c == null ? [a, b] : [a, b, c], at); } catch { return; } if ((a & 0xf0) === 0x90) { this.sent++; this.last = performance.now(); } }
   bend(ch, semis, at) { const v = clampInt(8192 + 8191 * semis / this.range, 0, 16383); this.send(0xe0 | ch, v & 127, v >> 7, at); return v; }
   /** The next free channel, passing over ones still sounding if it can. */
@@ -60,22 +61,21 @@ class MidiVoice {
 
 /** Adds the MIDI button and its panel to a page's controls. onMute(bool) silences the page's own sound. */
 export function midiPanel(midi, onMute) {
-  const box = document.createElement("details"); box.className = "pop midi"; const mac = /Mac/.test(navigator.platform), line = document.querySelector(".dock .line"), pop = line.querySelector(".pop");
-  box.innerHTML = `<summary class="btn small"><i></i>MIDI</summary><div class="pop-in"><p class="help lead">Play the instruments in your music software with your hands.</p><button class="btn small primary go">Connect</button>
-    <div class="set" hidden><label for="midiOut">Send to</label><select id="midiOut"></select><label class="check"><input type="checkbox" id="midiMpe"> Expressive (MPE)</label><p class="help">Every note bends and swells on its own. Turn it off if your software only follows one channel.</p><label class="check"><input type="checkbox" id="midiMute"> Mute the sound here</label><button class="btn small bye">Disconnect</button></div>
+  const box = document.createElement("section"); box.className = "midi"; const mac = /Mac/.test(navigator.platform), dock = document.querySelector(".dock:not(.one)");
+  box.innerHTML = `<h3>MIDI <i></i></h3><p class="help lead">${midi.plain ? "Shape sounds in your music software with your hands." : "Play the instruments in your music software with your hands."}</p><button class="btn primary go">Connect</button>
+    <div class="set" hidden><div class="pick"><label for="midiOut">Send to</label><select id="midiOut"></select></div><label class="check mpe"><input type="checkbox" id="midiMpe"> Expressive (MPE)</label><p class="help mpe">Every note bends and swells on its own. Turn it off if your software only follows one channel.</p><label class="check mute"><input type="checkbox" id="midiMute"> Mute the sound here</label><button class="btn bye">Disconnect</button></div>
     <p class="help say" role="status"></p><details class="rec"><summary>How to set it up</summary><ol class="help">${mac
       ? "<li>Open <b>Audio MIDI Setup</b> on your Mac. Choose Window, then Show MIDI Studio.</li><li>Double-click <b>IAC Driver</b> and tick “Device is online”.</li><li>Connect here and choose the IAC bus.</li><li>In your music software, choose the IAC bus as the track's MIDI input.</li>"
-      : "<li>Install a virtual MIDI cable, such as loopMIDI on Windows, and add a port.</li><li>Connect here and choose that port.</li><li>In your music software, choose the same port as the track's MIDI input.</li>"}<li>Keep this window in view beside your software. Browsers pause pages they can't see.</li></ol></details></div>`;
-  line.insertBefore(box, pop); const q = s => box.querySelector(s);
+      : "<li>Install a virtual MIDI cable, such as loopMIDI on Windows, and add a port.</li><li>Connect here and choose that port.</li><li>In your music software, choose the same port as the track's MIDI input.</li>"}<li>Keep this window in view beside your software. Browsers pause pages they can't see.</li></ol></details>`;
+  dock.insertBefore(box, dock.lastElementChild); const q = s => box.querySelector(s);
   const show = err => {
     const list = midi.outputs(), on = midi.on; q("i").className = on ? "on" : ""; q(".go").hidden = !!midi.access || !SUPPORTED; q(".set").hidden = !midi.access; q(".lead").hidden = !!midi.access;
     q("#midiOut").replaceChildren(...list.map(o => new Option(o.name || "MIDI output", o.id, false, o === midi.out))); q("#midiMpe").checked = midi.mpe; q("#midiMute").checked = midi.mute;
-    q(".say").textContent = err || (!SUPPORTED ? "This browser can't send MIDI. Chrome, Edge and Firefox can." : midi.access && !list.length ? "Nothing to send to yet. Follow the steps below; it will appear here by itself." : ""); onMute(on && midi.mute);
+    q(".say").textContent = err || (!SUPPORTED ? "This browser can't send MIDI. Chrome, Edge and Firefox can." : midi.access && !list.length ? "Nothing to send to yet. Follow the steps below; it will appear here by itself." : ""); onMute(on && midi.mute); if (midi.plain) box.querySelectorAll(".mpe, .mute").forEach(e => { e.hidden = true; });
   };
   midi.changed = show; q(".go").addEventListener("click", () => midi.connect().catch(() => show("The browser didn't allow MIDI. You can change that in its site settings.")));
   q("#midiOut").addEventListener("change", e => midi.pick(e.target.value)); q("#midiMpe").addEventListener("change", e => midi.set("mpe", e.target.checked)); q("#midiMute").addEventListener("change", e => { midi.mute = e.target.checked; midi.save(); show(); }); q(".bye").addEventListener("click", () => midi.leave());
   addEventListener("pagehide", () => midi.panic()); document.addEventListener("visibilitychange", () => { if (document.hidden) midi.panic(); });
-  addEventListener("pointerdown", e => document.querySelectorAll(".pop[open]").forEach(p => { if (!p.contains(e.target)) p.open = false; }), true);
   setInterval(() => q("i").classList.toggle("busy", performance.now() - (midi.last || -1e9) < 140), 70);
   if (SUPPORTED && midi.want) navigator.permissions?.query({ name: "midi" }).then(p => { if (p.state === "granted") midi.connect().catch(() => {}); }).catch(() => {});      // reconnect quietly if it was allowed before
   show(); return box;

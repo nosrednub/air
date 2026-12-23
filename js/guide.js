@@ -1,6 +1,7 @@
 // Shows people what to do: a start screen in the middle of the view, then a short hands-on guide that
 // demonstrates each move with an animated hand and moves on once you've done it.
 import { BONES, clamp } from "./hands.js";
+import { makeReach, makeSettings } from "./sheet.js";
 import { T, hue, rgbOf } from "./theme.js";
 
 // ---------- the demonstration hand ----------
@@ -26,7 +27,7 @@ export const hold = (t, sec = 2.4) => { const u = (t / sec) % 1; return clamp(Ma
 /** Counts separate goes at a move: on() must become true after off() has been. A move already under way doesn't count. */
 export const reps = (n, on, off = () => !on()) => { let armed = false, c = 0; return { n, reset() { armed = false; c = 0; }, tick() { if (!armed) { if (off()) armed = true; } else if (on()) { armed = false; c++; } return c; } }; };
 /** Counts different things: pick() returns the current one, or null. */
-export const collect = (n, pick) => { let seen = new Set(); return { n, reset() { seen.clear(); }, tick() { const v = pick(); if (v != null) seen.add(v); return seen.size; } }; };
+export const collect = (n, pick) => { let seen = new Set(); return { n, has: v => seen.has(v), reset() { seen.clear(); }, tick() { const v = pick(); if (v != null) seen.add(v); return seen.size; } }; };
 /** Fills up over a number of seconds while cond() holds. */
 export const keep = (sec, cond) => { let got = 0, last = 0; return { n: 1, smooth: true, reset() { got = last = 0; }, tick(now) { const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now; got = Math.max(0, got + (cond() ? dt : -dt * .5)); return Math.min(1, got / sec); } }; };
 /** Counts a number that only goes up, from where it was when the lesson began. */
@@ -40,7 +41,7 @@ export const pinchSays = (h, what = "Now let go.") => !h ? "Show me your hand." 
  * demo returns poses with x, y (0..1 of the demo box) and optional size. goal is one of the counters above.
  */
 export function makeGuide({ page, title, moves, lessons, start, live, seen, aims = () => [], onEnd, onBegin }) {
-  const KEY = `learned-${page}`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
+  const KEY = `learned-${page}`, href = page === "air" ? "index.html" : `${page}.html`, wrap = document.getElementById("stageWrap"), stage = document.getElementById("stage");
   let learned; try { learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { learned = new Set(); }
   // "on" while someone is working through the tutorial, "later" once they've chosen to stop, so a reload picks up where it was
   const TOUR = `tutorial-${page}`, tour = v => { try { if (v) localStorage.setItem(TOUR, v); return localStorage.getItem(TOUR); } catch { return null; } };
@@ -58,15 +59,8 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
   const lib = node("library", `<div class="library-in"><header><h2>Tutorial</h2><p></p><button class="btn primary" data-go="all"></button><button class="btn" data-go="over">Start over</button><button class="btn" data-go="close">Close</button></header><div class="lib-grid"></div></div>`); lib.hidden = true;
   const cards = lessons.map((l, i) => { const b = document.createElement("button"); b.className = "move"; b.append(...card(l).childNodes); b.addEventListener("click", () => { begin(i, true); }); return { b, c: b.firstChild, demo: l.demo, id: l.id }; });
   let grid = null, last = ""; cards.forEach((c, i) => { if (lessons[i].group !== last) { last = lessons[i].group; const s = document.createElement("section"), h = document.createElement("h3"); h.textContent = last; grid = document.createElement("div"); s.append(h, grid); lib.querySelector(".lib-grid").append(s); } grid.append(c.b); });
-  const dots = [0, 1].map(() => { const d = node("cursor", ""); d.hidden = true; return d; });
-  stage.append(el, lib, ...dots); wrap.append(coach);
-  const buttonAt = (x, y) => { const r = stage.getBoundingClientRect(); return document.elementsFromPoint(r.left + x * r.width, r.top + y * r.height).find(n => lib.contains(n) && n.closest("button"))?.closest("button"); };
-  /** Shows where each hand points in the library, and scrolls it when one reaches the top or bottom edge. */
-  function point() {
-    const list = lib.hidden ? [] : aims().slice(0, 2), hot = new Set(); let push = 0;
-    dots.forEach((d, i) => { const h = list[i]; d.hidden = !h; if (!h) return; d.style.left = h.aim.x * 100 + "%"; d.style.top = h.aim.y * 100 + "%"; d.classList.toggle("down", h.pinched); if (!h.pinched) push = h.aim.y > .9 ? 1 : h.aim.y < .1 ? -1 : push; const b = buttonAt(h.aim.x, h.aim.y); if (b) hot.add(b); });
-    if (!lib.hidden) { if (push) lib.scrollTop += push * 6; lib.querySelectorAll("button").forEach(b => b.classList.toggle("hot", hot.has(b))); }
-  }
+  stage.append(el, lib); wrap.append(coach);
+  const reach = makeReach({ stage, panel: lib, aims }), sheet = makeSettings({ stage, page: href, aims, live, tutorial: () => open(true) });
   for (const box of [el, lib, coach]) for (const t of ["pointerdown", "pointermove", "dblclick"]) box.addEventListener(t, e => e.stopPropagation());
   const $ = (r, q) => r.querySelector(q), note = $(el, ".welcome-note"), big = $(el, "#bigStart"), head = document.getElementById("startBtn"), PRIVATE = "Your picture stays on this device. Nothing is recorded or sent.";
   note.textContent = PRIVATE; big.addEventListener("click", start); $(el, "#noCam").addEventListener("click", () => show(false));
@@ -78,7 +72,7 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
   $(el, "[data-tour]").addEventListener("click", startOver);
   const nextNew = from => { for (let k = 0; k < lessons.length; k++) { const i = (from + k) % lessons.length; if (!learned.has(lessons[i].id)) return i; } return -1; };
   function open(on = lib.hidden) {
-    if (on) go(-1); lib.hidden = !on; if (!on) return;
+    if (on) { go(-1); sheet.open(false); } lib.hidden = !on; if (!on) return;
     cards.forEach(c => c.b.classList.toggle("known", learned.has(c.id))); const left = lessons.length - learned.size;
     $(lib, "p").textContent = left ? `${learned.size} of ${lessons.length} learned. Pick one to practise.` : "You know them all. Pick one to practise.";
     const b = $(lib, "[data-go=all]"); b.textContent = !learned.size ? "Start" : "Continue"; b.hidden = !left; $(lib, "[data-go=over]").hidden = !learned.size;
@@ -109,16 +103,16 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
     state(s, message) {
       const busy = s === "ask" || s === "load"; big.disabled = busy; big.textContent = busy ? "Starting…" : s === "error" ? "Try again" : "Start camera"; el.classList.toggle("err", s === "error");
       note.textContent = s === "ask" ? "Choose Allow when your browser asks to use the camera." : s === "load" ? "Getting hand tracking ready. The first time takes a few seconds." : s === "error" ? message : wanted ? "Start the camera and the tutorial will begin." : PRIVATE; $(el, ".again").hidden = busy || !!wanted || !learned.size;
-      document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); const w = wanted; wanted = null; if (w) go(w.i, w.one); else if (at < 0 && nextNew(0) >= 0 && (tour() === "on" || (!learned.size && tour() !== "later"))) go(nextNew(0)); } else { show(true); open(false); if (s === "idle") go(-1); }
+      document.body.classList.toggle("live", s === "live"); if (s === "live") { show(false); const w = wanted; wanted = null; if (w) go(w.i, w.one); else if (at < 0 && nextNew(0) >= 0 && (tour() === "on" || (!learned.size && tour() !== "later"))) go(nextNew(0)); } else { show(true); open(false); sheet.open(false); if (s === "idle") go(-1); }
     },
-    active: () => at >= 0, lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden, go, forget() { learned.clear(); save(); },
-    toggle() { if (at >= 0) stop(); else open(); }, escape() { if (!lib.hidden) open(false); else if (at >= 0) stop(); },
-    /** The library is a page of real buttons; this lets a pinching hand press them. x, y: 0..1 of the view. */
-    press(x, y) { if (lib.hidden) return false; buttonAt(x, y)?.click(); return true; },
+    active: () => at >= 0, has: v => !!lessons[at]?.goal.has?.(v), lesson: () => at >= 0 ? lessons[at].id : null, step: () => at, learned: () => [...learned], open, busy: () => !lib.hidden || !el.hidden || sheet.shown(), ready: () => el.hidden, settings: on => { if (on !== false) { open(false); if (at >= 0) stop(); } sheet.open(on); }, go, forget() { learned.clear(); save(); },
+    toggle() { if (at >= 0) stop(); else open(); }, escape() { if (sheet.shown()) sheet.open(false); else if (!lib.hidden) open(false); else if (at >= 0) stop(); },
+    /** Settings and the tutorial list are real HTML; this lets a pinching hand press things there. x, y: 0..1 of the view. */
+    press(x, y) { const p = sheet.shown() ? sheet : !lib.hidden ? reach : null; p?.press(x, y); return !!p; },
     frame(now) {
       if (!el.hidden) for (const c of intro) paint(c.c, c.demo, now / 1000);
       if (!lib.hidden) { const top = stage.getBoundingClientRect(); for (const c of cards) { const r = c.c.getBoundingClientRect(); if (r.bottom > top.top && r.top < top.bottom) paint(c.c, c.demo, now / 1000); } }
-      point(); if (live() && !seen()) away ||= now; else away = 0;
+      reach.frame(!lib.hidden); sheet.frame(); if (live() && !seen()) away ||= now; else away = 0;
       if (at < 0) return;
       const l = lessons[at], t = now - since; paint(coach.firstChild, l.demo, t / 1000, 1.05);
       if (wonAt) { if (now - wonAt > (l.linger || 1500)) advance(); return; }
@@ -127,7 +121,7 @@ export function makeGuide({ page, title, moves, lessons, start, live, seen, aims
       const say = away ? "I can't see a hand. Hold it up, palm to the camera, about an arm's length away." : now - stalled > 12000 && l.tip && Math.floor(now / 4000) % 2 ? l.tip : l.says?.() || ""; if ($(coach, "em").textContent !== say) $(coach, "em").textContent = say;
     },
     /** True once no hand has been visible for a few seconds, outside a lesson. */
-    nudge: now => at < 0 && lib.hidden && away && now - away > 4000,
+    nudge: now => at < 0 && lib.hidden && !sheet.shown() && away && now - away > 4000,
   };
 }
 export function drawNudge(g, W, H) {
