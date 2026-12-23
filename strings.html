@@ -12,7 +12,7 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="index.html">Air</a>
-    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a><a href="control.html">Control</a></nav>
+    <nav class="tabs" aria-label="Instruments"><a href="index.html">Melody</a><a href="strings.html" class="on" aria-current="page">Strings</a><a href="drums.html">Drums</a><a href="conductor.html">Conductor</a><a href="control.html">Control</a></nav>
     <div class="row"><button id="startBtn" class="btn small primary" hidden>Start camera</button><button id="stopBtn" class="btn small" hidden>Stop camera</button><button id="setBtn" class="btn small">Settings</button><button id="fsBtn" class="btn small">Full screen</button></div>
   </header>
   <main>
@@ -42,7 +42,8 @@ import { makeGuide, drawNudge, wave, hold, collect, keep, more, pinchSays } from
 import { Midi, midiPanel } from "./js/midi.js";
 import { Piano } from "./js/piano.js";
 import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
-import { isFull, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt, makeHistory } from "./js/ui.js";
+import { layoutBar, sideButtons, drawBar, drawToast, drawPointers, barAt, makeHistory } from "./js/ui.js";
+import { Palette, layoutTips, tipAt, drawTips } from "./js/palette.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("overlay"), stage = $("stage");
@@ -55,7 +56,7 @@ const session = makeSession({ page: "strings", hands, ensureAudio, tips: "Sweep 
 const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dist(p, q);
 
 // ---------- strings ----------
-let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false, guide = null;
+let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", guide = null;
 const did = { strums: 0, turns: 0, dir: 0, at: 0, peak: 0, top: 0, chord: null, sets: 0, sounds: 0, stretched: 0, moved: 0, made: 0, deleted: 0 };      // counters the lessons watch
 const S = {};
 const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
@@ -103,7 +104,6 @@ function loadSet(name, quiet) {
   });
   preset = name; save(); if (A && SOUNDS[sound].piano) A.piano.prepare(strings.map(sounding)); if (!quiet) did.sets++; if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
 }
-const stepSet = d => loadSet(SET_NAMES[(SET_NAMES.indexOf(preset) + d + SET_NAMES.length) % SET_NAMES.length]);
 /** Chords on screen, with their box, name position and colour. */
 function groups() {
   const m = new Map();
@@ -262,25 +262,33 @@ function drop(h) {
 }
 
 // ---------- hand events ----------
-function onMove(h) { if (mode === "play" && !menuOpen && !guide?.busy() && h.grab?.kind !== "ui") strum(h); }
-function onPinch(h) { if (!press(h.aim)) { if (mode === "edit") take(h); } else h.grab = { kind: "ui" }; }
+function onMove(h) { if (mode === "play" && !palette.over(h.aim, bar()) && !guide?.busy() && h.grab?.kind !== "ui") strum(h); }
+function onPinch(h) { if (!press(h.aim, h)) { if (mode === "edit") take(h); } else h.grab = { kind: "ui" }; }
 function onDrag(h) { if (mode === "edit") drag(h); }
-function onDrop(h) { if (h.grab?.kind !== "ui") drop(h); h.grab = null; }
+function onDrop(h) { palette.release(h, bar()); if (h.grab?.kind !== "ui") drop(h); h.grab = null; }
 function onLost(h) { if (h.grab?.was) drop(h); strings.forEach(s => delete s.side[h.id]); }
 
 const bar = () => !guide?.ready() ? [] : layoutBar([
   { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
-  { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen === "sets" }, { id: "next", label: "▶", w: .045 },
-  ...(mode === "play" ? [{ gap: .012 }, { id: "sound", label: sound, w: .15, on: menuOpen === "sound" }] : []),
+  ...palette.items({ sets: "sets", sound: "sound" }[guide?.lesson()]),
   ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
-], [guide?.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
-const tiles = () => gridTiles(menuOpen === "sound" ? SOUND_NAMES : SET_NAMES, menuOpen === "sound" ? 5 : 3, { x0: .06, x1: .94, y0: .2, y1: .88 });
+], sideButtons(guide));
+const palette = new Palette(() => [
+  { id: "sets", cap: "Chords", w: .16, cell: .16, value: preset, label: preset || "Your own", options: SET_NAMES.map(v => ({ v, label: v })), pick: v => loadSet(v) },
+  ...(mode === "play" ? [{ id: "sound", cap: "Sound", w: .15, value: sound, options: SOUND_NAMES.map(v => ({ v, label: v })), pick: setSound }] : []),
+]);
+/** What to try next, along the bottom. In Edit mode the bottom is for dropping strings, so these are only words there. */
+function tips() {
+  if (!guide?.ready() || guide.active() || guide.busy() || [...hands.list(), mouse].some(h => h.grab?.was)) return []; const p = performance.now() - did.at < 500 ? did.peak : 0;
+  return layoutTips(mode === "edit" ? [{ move: "Pinch an end", does: "stretch it" }, { move: "Pinch the middle", does: "move it" }, { move: "Pinch a chord's name", does: "move the chord" }, { move: "Pinch an empty spot", does: "pull out a new string" }]
+    : [{ move: "Sweep through a chord", does: "strum it", lesson: "strum", on: p > 0 }, { move: "Sweep faster", does: "louder", lesson: "loud", level: p }, { move: "Pinch Chords or Sound", does: "change them as you play", lesson: "sets", on: palette.open }, { move: "Pinch Edit strings", does: "move or make strings", lesson: "stretch" }]);
+}
 /** Presses whatever button or menu tile is at p. Returns true if there was one. */
-function press(p) {
+function press(p, by) {
   if (guide?.press(p.x, p.y)) return true;
-  if (menuOpen) { const t = tileAt(p, tiles()), m = menuOpen; if (t || barAt(p, bar())) menuOpen = false; if (t) m === "sound" ? setSound(t.name) : loadSet(t.name); return true; }
-  const b = barAt(p, bar()); if (!b) return false;
-  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = "sets"; }, sound: () => { menuOpen = "sound"; }, undo: history.undo, clear, moves: () => guide.toggle(), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
+  const b = barAt(p, bar()); if (palette.press(p, by, bar(), b)) return true;
+  if (!b) { const t = tipAt(p, tips()); if (t) guide.practise(t.lesson); return !!t; }
+  ({ mode: () => setMode(), undo: history.undo, clear, moves: () => guide.toggle(), learn: () => guide.open(true), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.();
   return true;
 }
 function setMode(m = mode === "play" ? "edit" : "play") {
@@ -293,13 +301,13 @@ function clear() { if (!strings.length) return; history.checkpoint(); remove([..
 // ---------- mouse ----------
 const mouse = { id: "mouse", mouse: true, size: REF_HAND, pinched: false, aim: null, tip: null, vel: { x: 0, y: 0 }, t: 0 };
 const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
-stage.addEventListener("pointerdown", e => { ensureAudio().catch(() => {}); stage.setPointerCapture(e.pointerId); mouse.aim = at(e); if (press(mouse.aim)) return; if (e.pointerType === "touch" && mode === "play") { mouse.tip = mouse.aim; mouse.t = e.timeStamp; strings.forEach(s => delete s.side.mouse); return; } mouse.pinched = true; take(mouse); });
+stage.addEventListener("pointerdown", e => { ensureAudio().catch(() => {}); stage.setPointerCapture(e.pointerId); mouse.aim = at(e); if (press(mouse.aim, mouse)) return; if (e.pointerType === "touch" && mode === "play") { mouse.tip = mouse.aim; mouse.t = e.timeStamp; strings.forEach(s => delete s.side.mouse); return; } mouse.pinched = true; take(mouse); });
 stage.addEventListener("pointermove", e => {
   const p = at(e), m = mouse; m.aim = p; if (m.pinched) { drag(m); return; }
   const dt = Math.max(.004, (e.timeStamp - m.t) / 1000);
   if (m.tip && dt < .2) { m.prev = { tip: m.tip }; m.dt = dt; m.lastVel = m.vel; m.vel = { x: (p.x - m.tip.x) / dt, y: (p.y - m.tip.y) * ar() / dt }; } else { m.prev = null; strings.forEach(s => delete s.side.mouse); }
   m.tip = p; m.t = e.timeStamp;
-  if (m.prev && mode === "play" && !menuOpen) strum(m);
+  if (m.prev && mode === "play" && !palette.over(m.aim, bar())) strum(m);
 });
 for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, e => { if (mouse.pinched) { drop(mouse); mouse.pinched = false; } if (e.pointerType === "touch") mouse.tip = mouse.aim = null; });
 stage.addEventListener("pointerleave", () => { if (!mouse.pinched) mouse.tip = mouse.aim = null; });
@@ -338,7 +346,7 @@ function draw(now) {
   const aims = [...all.filter(h => h.pts), mouse].filter(h => h.aim);
   const over = new Map();                             // what each free hand would pick up
   const heldNow = new Set(aims.filter(h => h.pinched).flatMap(h => held(h.grab)));
-  if (editing && !menuOpen) for (const h of aims) if (!h.pinched) { const t = target(h.aim); if (t) held(t).forEach(s => over.set(s, t)); }
+  if (editing && !palette.open) for (const h of aims) if (!h.pinched) { const t = target(h.aim); if (t) held(t).forEach(s => over.set(s, t)); }
 
   for (const c of gs.values()) {
     const b = c.box, col = rgbOf(c.color), ring = Math.max(0, ...c.strings.map(s => s.vib ? s.vib.amp * Math.exp(-(now - s.vib.t) / 1000 / s.vib.tau) : 0));
@@ -403,13 +411,10 @@ function draw(now) {
 
   const pts = aims.map(h => h.aim);
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: menuOpen === "sound" ? "Pinch a sound" : "Pinch a chord set", current: menuOpen === "sound" ? sound : preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
-    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * (menuOpen === "sound" ? .5 : .4)); if (menuOpen === "sound") return;
-    g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
-  } });
+  drawTips(g, tips(), pts, W, H); palette.draw(g, bar(), pts, W, H);
   drawToast(g, guide?.active() ? null : session.toast(), W, H); if (guide?.nudge(performance.now())) drawNudge(g, W, H);
-  for (const h of all) drawHand(g, h, W, H, { dots: editing || menuOpen ? [] : [8], color: T.inkRGB });
-  drawPointers(g, hands, W, H, { show: h => editing || menuOpen || h.aim.y < .2 });
+  for (const h of all) drawHand(g, h, W, H, { dots: editing || palette.open ? [] : [8], color: T.inkRGB });
+  drawPointers(g, hands, W, H, { show: h => editing || palette.open || h.aim.y < .2 || h.aim.y > .88 });
 }
 let uiAt = 0;
 function frame(now) {
@@ -438,7 +443,7 @@ const needChord = say => () => !hands.list().length ? "Show me your hand." : !ov
 const needEdit = (far, near) => () => { const h = pincher(); if (!h) return "Show me your hand."; if (h.grab?.was) return near; return target(h.aim) ? pinchSays(h, near) : far; };
 guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords in the air", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["strum", "chords", "stretch", "make"],
   onBegin(l) {
-    menuOpen = false; const edits = l.group === "Edit strings"; if (edits || groups().size < 3) before ||= snapshot(); if (groups().size < 3) loadSet("Pop", true);
+    palette.close(); const edits = l.group === "Edit strings"; if (edits || groups().size < 3) before ||= snapshot(); if (groups().size < 3) loadSet("Pop", true);
     const m = edits && l.id !== "edit" ? "edit" : "play"; if (mode !== m) setMode(m);
   },
   onEnd() { if (mode === "edit") setMode("play"); const own = before; before = null; if (own && own !== snapshot()) { history.checkpoint(); apply(own); save(); status("Your strings are back as they were. Undo keeps the practice ones."); } },
@@ -448,8 +453,8 @@ guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords
     L("Playing", "updown", "Up and down", "Back and forth", "Strum down, then up, without stopping. Six strokes in a row.", more(6, () => did.turns), strumDemo(.9), { says: needChord(() => "Keep the hand moving, down and up."), tip: "Swing from the elbow or the wrist, whichever feels loose." }),
     L("Playing", "loud", "Soft and loud", "Play one softly, one loudly", "The speed of your sweep is the volume. Drift through slowly, then whip through.", collect(2, softOrLoud), t => strumDemo(t % 4 < 2.4 ? 2.4 : .8, 1, .32)(t % 4 < 2.4 ? t % 4 : t % 4 - 2.4), { begin() { did.at = did.peak = did.top = 0; }, says: needChord(() => !did.at ? "Try a slow one first." : softOrLoud() === "loud" ? "That was loud. Now a slow one." : softOrLoud() === "soft" ? "That was soft. Now a fast one." : "In between. Go slower, or faster.") }),
     L("Playing", "chords", "Change chords", "Move between chords", "Strum three different boxes.", collect(3, () => performance.now() - did.at < 300 ? did.chord : null), strumDemo(1.4, 2), { begin() { did.at = 0; }, says: needChord(() => "Strum it, then move to another.") }),
-    L("Playing", "sets", "New chord set", "Pinch an arrow at the top", "Touch your thumb and finger together on ◀ or ▶ to change all the chords. Do it twice.", more(2, () => did.sets), pinchDemo, { says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 ? "Reach up to the arrows." : pinchSays(h, "Let go, then pinch again."); }, tip: "The ring between your thumb and finger is what presses the button." }),
-    L("Playing", "sound", "New sound", "Change what the strings play like", "Pinch the sound at the top, then pinch a new one: nylon, mandolin, sitar, even a piano. Then strum it.", more(1, () => did.sounds), pinchDemo, { linger: 3000, won: "Now strum it.", says: () => { const h = pincher(); return !h ? "Show me your hand." : menuOpen === "sound" ? "Pick one." : h.aim.y > .14 ? `Reach up to “${sound}”.` : pinchSays(h); } }),
+    L("Playing", "sets", "New chord set", "Change every chord in one move", "Pinch the glowing button, slide down to a new set and let go. Do it twice.", more(2, () => did.sets), pinchDemo, { says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 ? palette.open ? "Slide to a new set, then let go." : "Reach up to the glowing button." : pinchSays(h, "Slide down to a new set, then let go."); }, tip: "The ring between your thumb and finger is what presses the button." }),
+    L("Playing", "sound", "New sound", "Change what the strings play like", "Pinch the glowing button, slide to a new sound and let go: nylon, mandolin, sitar, even a piano. Then strum it.", more(1, () => did.sounds), pinchDemo, { linger: 3000, won: "Now strum it.", says: () => { const h = pincher(); return !h ? "Show me your hand." : palette.open ? "Slide to a sound, then let go." : h.aim.y > .14 ? "Reach up to the glowing button." : pinchSays(h, "Slide down to a sound, then let go."); } }),
     L("Edit strings", "edit", "Edit mode", "Pinch “Edit strings”", "It's at the top left. In Edit mode your hands move strings instead of playing them.", { n: 1, reset() {}, tick: () => mode === "edit" ? 1 : 0 }, pinchDemo, { won: "You're in Edit mode.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); }, tip: "You can also press E on the keyboard." }),
     L("Edit strings", "stretch", "Stretch a string", "Pull a string's end", "Pinch the dot at the end of a string and pull it, then let go. Longer is lower. Do two.", more(2, () => did.stretched), stretchDemo, { says: needEdit("Bring the ring to the end of a string.", "Pull, and listen. Then let go.") }),
     L("Edit strings", "move", "Move a string", "Move a string or a whole chord", "Pinch the middle of a string to carry it. Pinch a chord's name to carry the whole chord. Do two.", more(2, () => did.moved), moveDemo, { says: needEdit("Bring the ring to a string or a chord's name.", "Carry it, then let go.") }),
@@ -458,7 +463,7 @@ guide = session.guide = makeGuide({ page: "strings", title: "Strum guitar chords
     L("Edit strings", "done", "Back to playing", "Pinch “Done editing”", "It's at the top left, where Edit was.", { n: 1, reset() {}, tick: () => mode === "play" ? 1 : 0 }, pinchDemo, { won: "You're ready. Have fun.", says: () => { const h = pincher(); return !h ? "Show me your hand." : h.aim.y > .14 || h.aim.x > .2 ? "Reach for the top left corner." : pinchSays(h); } }),
   ] });
 requestAnimationFrame(frame);
-window.__air = { midi, guide, did, hands, strings: () => strings, groups, plucks: () => plucks, setSound, sounds: SOUND_NAMES, pluckTest: pluck, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
+window.__air = { midi, guide, did, hands, strings: () => strings, groups, plucks: () => plucks, setSound, sounds: SOUND_NAMES, pluckTest: pluck, setMode, mode: () => mode, loadSet, bar, palette, tips, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
 </script>
 </body>
 </html>

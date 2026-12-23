@@ -6,7 +6,8 @@ import { makeSession } from "./session.js";
 import { makeGuide, drawNudge, wave, hold, reps, collect, keep, more } from "./guide.js";
 import { makeReach, stepper } from "./sheet.js";
 import { Midi, midiPanel } from "./midi.js";
-import { layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, drawPointers, barAt, tileAt } from "./ui.js";
+import { BAR, layoutBar, sideButtons, drawBar, drawToast, drawPointers, barAt } from "./ui.js";
+import { Palette, layoutTips, tipAt, drawTips } from "./palette.js";
 
 const $ = id => document.getElementById(id), canvas = $("overlay"), stage = $("stage");
 // What a value can drive. Numbers are MIDI control changes.
@@ -17,16 +18,16 @@ const LAYOUTS = {
   Stretch: { about: "A band between your hands", cards: [["Stretch", 1], ["Tilt", 74], ["Height", 11], ["Side", "off"]] },
   Faders: { about: "Eight faders that stay where you leave them", cards: [1, 11, 7, 10, 74, 71, 91, 93].map((to, i) => [`Fader ${i + 1}`, to]) },
   Orbit: { about: "Throw a ball and let it move the sound", cards: [["Across", 74], ["Up and down", 1], ["Speed", "off"]] },
-}, LAYOUT_NAMES = Object.keys(LAYOUTS), TOP = .17, FLOOR = .75, CARD = { y0: .815, y1: .97 };
+}, LAYOUT_NAMES = Object.keys(LAYOUTS), TOP = .2, FLOOR = .75, CARD = { y0: .815, y1: .97 };
 const fresh = n => LAYOUTS[n].cards.map(([label, to]) => ({ label, to, lo: 0, hi: 127, flip: false, smooth: .3, v: ["Fader 3", "Fader 4", "Across", "Side", "Left side", "Right side"].includes(label) ? .5 : 0 }));
 const S = { layout: "Hands", channel: 0, leaves: "Hold", drag: .25, sets: {} }; try { Object.assign(S, JSON.parse(localStorage.getItem("airControl") || "{}")); } catch {}
 for (const n of LAYOUT_NAMES) if (S.sets[n]?.length !== LAYOUTS[n].cards.length) S.sets[n] = fresh(n); if (!LAYOUTS[S.layout]) S.layout = "Hands";
 const save = () => { try { localStorage.setItem("airControl", JSON.stringify(S)); } catch {} };
 const did = { grabs: 0, throws: 0, freezes: 0, assigns: 0, layouts: 0 };
-let menu = false, guide = null, editing = null, teach = null;
+let guide = null, editing = null, teach = null;
 const cards = () => S.sets[S.layout], midi = new Midi({ plain: true });
 
-const hands = new Hands(stage, { onPinch(h) { h.ui = press(h.aim); if (!h.ui) take(h); }, onDrop(h) { if (!h.ui) drop(h); h.ui = false; }, onLost(h) { drop(h); if (side.L === h) side.L = null; if (side.R === h) side.R = null; } });
+const hands = new Hands(stage, { onPinch(h) { h.ui = press(h.aim, h); if (!h.ui) take(h); }, onDrop(h) { palette.release(h, bar()); if (!h.ui) drop(h); h.ui = false; }, onLost(h) { if (palette.owner === h) palette.owner = null; drop(h); if (side.L === h) side.L = null; if (side.R === h) side.R = null; } });
 const session = makeSession({ page: "control", hands, ensureAudio: async () => null, tips: "Raise a hand to send values." }), say = session.status;
 
 // ---------- sending ----------
@@ -50,12 +51,14 @@ function roles() {
   const l = hands.list().sort((a, b) => a.palm.x - b.palm.x);
   if (l.length > 1) { side.L = l[0]; side.R = l[1]; } else if (l.length === 1 && side.L !== l[0] && side.R !== l[0]) { side.L = side.R = null; side[l[0].palm.x < .5 ? "L" : "R"] = l[0]; }
 }
-const set = (i, v) => { cards()[i].v = clamp(v, 0, 1); }, high = y => (.78 - y) / .56, busy = () => menu || editing || guide?.busy();
+const set = (i, v) => { cards()[i].v = clamp(v, 0, 1); }, high = y => (.78 - y) / .56, busy = () => editing || guide?.busy();
+/** On its way to a card or a button, so its values wait. */
+const reaching = h => cardAt(h.aim) >= 0 || !!barAt(h.aim, bar()) || palette.over(h.aim, bar());
 function move(t) {
   if (busy()) return; const two = side.L && side.R;
   for (const h of hands.list()) { h.soft ||= new PointFilter(2.2, 20); if (h.softT !== h.t) { h.p = h.soft.next(h.palm.x, h.palm.y, t); h.softT = h.t; } }
-  if (S.layout === "Hands") for (const [k, at] of [["L", 0], ["R", 4]]) { const h = side[k]; if (!h || h.ui || h.pinched || cardAt(h.aim) >= 0 || barAt(h.aim, bar())) continue; set(at, high(h.p.y)); set(at + 1, ((k === "L" ? h.p.x : h.p.x - .5) - .06) / .38); set(at + 2, h.open); set(at + 3, h.twist); }
-  if (S.layout === "Stretch" && two && !side.L.pinched && !side.R.pinched) { const a = side.L.p, b = side.R.p; set(0, (hands.dist(a, b) - .14) / .56); set(1, .5 - Math.atan2((b.y - a.y) * hands.ar(), b.x - a.x) / 2.1); set(2, high((a.y + b.y) / 2)); set(3, ((a.x + b.x) / 2 - .2) / .6); }
+  if (S.layout === "Hands") for (const [k, at] of [["L", 0], ["R", 4]]) { const h = side[k]; if (!h || h.ui || h.pinched || reaching(h)) continue; set(at, high(h.p.y)); set(at + 1, ((k === "L" ? h.p.x : h.p.x - .5) - .06) / .38); set(at + 2, h.open); set(at + 3, h.twist); }
+  if (S.layout === "Stretch" && two && !side.L.pinched && !side.R.pinched && !reaching(side.L) && !reaching(side.R)) { const a = side.L.p, b = side.R.p; set(0, (hands.dist(a, b) - .14) / .56); set(1, .5 - Math.atan2((b.y - a.y) * hands.ar(), b.x - a.x) / 2.1); set(2, high((a.y + b.y) / 2)); set(3, ((a.x + b.x) / 2 - .2) / .6); }
   for (const h of [...hands.list(), mouse]) { if (h.fader != null) set(h.fader, h.from + (h.y0 - h.aim.y) / (FLOOR - TOP)); if (h.ball) { ball.x = clamp(h.aim.x, .04, .96); ball.y = clamp(h.aim.y, TOP, FLOOR); ball.past.push({ x: ball.x, y: ball.y, t }); while (ball.past.length > 2 && t - ball.past[0].t > 110) ball.past.shift(); } }
 }
 const onResult = hands.onResult.bind(hands); hands.onResult = (res, t) => { onResult(res, t); roles(); move(t); };
@@ -100,26 +103,32 @@ panel.addEventListener("click", e => { if (e.target.dataset.do === "close") fini
 // ---------- controls ----------
 const mark = (el, v) => document.querySelectorAll(`#${el} .btn`).forEach(b => { b.classList.toggle("on", b.textContent === v); b.setAttribute("aria-pressed", b.textContent === v); });
 function setLayout(n) { for (const h of [...hands.list(), mouse]) drop(h); S.layout = n; teach = null; cards().forEach(c => { c.sent = null; c.now = c.v; }); did.layouts++; mark("layouts", n); save(); }
-const step = d => setLayout(LAYOUT_NAMES[(LAYOUT_NAMES.indexOf(S.layout) + d + LAYOUT_NAMES.length) % LAYOUT_NAMES.length]);
 const chips = (el, names, fn) => names.forEach(n => { const b = document.createElement("button"); b.className = "btn"; b.textContent = n; b.addEventListener("click", () => fn(n)); $(el).append(b); });
 chips("layouts", LAYOUT_NAMES, setLayout); chips("leaves", ["Hold", "Fall to zero"], n => { S.leaves = n; mark("leaves", n); save(); }); mark("leaves", S.leaves); mark("layouts", S.layout);
 for (let i = 0; i < 16; i++) $("chan").add(new Option(i + 1, i, false, i === S.channel)); $("chan").addEventListener("input", () => { S.channel = +$("chan").value; cards().forEach(c => { c.sent = null; }); save(); });
 $("drag").value = S.drag; $("drag").addEventListener("input", () => { S.drag = +$("drag").value; save(); }); $("resetBtn").addEventListener("click", () => { S.sets[S.layout] = fresh(S.layout); save(); say("Back to how it started."); });
 const connect = () => midi.connect().then(() => midi.on ? say(`Sending to ${midi.out.name}.`, "ok") : guide.settings()).catch(() => say(navigator.requestMIDIAccess ? "The browser didn't allow MIDI. You can change that in its site settings." : "This browser can't send MIDI. Chrome, Edge and Firefox can.", "err"));
-const bar = () => !guide?.ready() ? [] : layoutBar([{ id: "prev", label: "◀", w: .045 }, { id: "pick", label: S.layout, w: .13, on: menu, glow: guide.lesson() === "layouts" }, { id: "next", label: "▶", w: .045, glow: guide.lesson() === "layouts" }, { gap: .012 }, midi.on ? { id: "to", label: `Sending to ${midi.out.name}`, w: .25, plain: true } : { id: "midi", label: "Connect MIDI", w: .13 }],
-  [guide.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
-const tiles = () => gridTiles(LAYOUT_NAMES, 2, { x0: .1, x1: .9, y0: .2, y1: .88 });
+const palette = new Palette(() => [{ id: "pick", cap: "Layout", w: .11, cell: .13, value: S.layout, options: LAYOUT_NAMES.map(v => ({ v, label: v })), pick: setLayout }]);
+const bar = () => !guide?.ready() ? [] : layoutBar([...palette.items(guide.lesson() === "layouts" ? "pick" : null), midi.on ? { id: "to", label: `Sending to ${midi.out.name}`, w: .25, plain: true } : { id: "midi", label: "Connect MIDI", w: .13 }], sideButtons(guide));
+/** What to try in this layout, just under the bar: the cards have the bottom. */
+function tips() {
+  if (!guide?.ready() || guide.active() || busy() || palette.open) return []; const card = { move: "Pinch a card", does: "choose what it drives", lesson: "assign" }, froze = hands.list().some(h => h.froze);
+  return layoutTips({ Hands: [{ move: "Move, open or twist", does: "each has its own card", lesson: "height", on: !!(side.L || side.R) && !froze }, { move: "Pinch", does: "hold the values still", lesson: "freeze", on: froze }, card],
+    Stretch: [{ move: "Pull apart", does: "stretch", lesson: "stretch", level: side.L && side.R ? cards()[0].v : 0 }, { move: "Tilt your hands", does: "tilt", lesson: "stretch" }, { move: "Pinch", does: "hold the values still", lesson: "freeze", on: froze }, card],
+    Faders: [{ move: "Pinch a fader", does: "drag it", lesson: "fader", on: hands.list().some(h => h.fader != null) }, card],
+    Orbit: [{ move: "Pinch, swing, let go", does: "throw the ball", lesson: "throw", on: hands.list().some(h => h.ball) }, card] }[S.layout], { y: BAR + .012, h: .058 });
+}
 const cardAt = p => { const n = cards().length; if (p.y < CARD.y0 - .02) return -1; const i = Math.floor((p.x - .06) / (.88 / n)); return i >= 0 && i < n ? i : -1; };
-function press(p) {
+function press(p, by) {
   if (editing) { reach.press(p.x, p.y); return true; } if (guide?.press(p.x, p.y)) return true;
-  if (menu) { const t = tileAt(p, tiles()); if (t || barAt(p, bar())) menu = false; if (t) setLayout(t.name); return true; }
-  const b = barAt(p, bar()); if (b) { ({ prev: () => step(-1), next: () => step(1), pick: () => { menu = true; }, midi: connect, moves: () => guide.toggle(), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.(); return true; }
+  const b = barAt(p, bar()), t = !b && !palette.open && tipAt(p, tips()); if (t && p.y < t.y1) { guide.practise(t.lesson); return true; } if (palette.press(p, by, bar(), b)) return true;
+  if (b) { ({ midi: connect, moves: () => guide.toggle(), learn: () => guide.open(true), set: () => guide.settings(), fs: session.fullscreen })[b.id]?.(); return true; }
   const i = cardAt(p); if (i >= 0) { editing = cards()[i]; show(); return true; } return false;
 }
 const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
-stage.addEventListener("pointerdown", e => { mouse.aim = at(e); stage.setPointerCapture(e.pointerId); if (press(mouse.aim)) return; mouse.down = true; take(mouse); drive(); });
+stage.addEventListener("pointerdown", e => { mouse.aim = at(e); stage.setPointerCapture(e.pointerId); if (press(mouse.aim, mouse)) return; mouse.down = true; take(mouse); drive(); });
 stage.addEventListener("pointermove", e => { mouse.aim = at(e); mouse.hover = true; if (mouse.down) drive(); }); stage.addEventListener("pointerleave", () => { mouse.hover = false; });
-for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { mouse.down = false; drop(mouse); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { palette.release(mouse, bar()); mouse.down = false; drop(mouse); });
 function drive() { move(performance.now()); if (S.layout === "Hands") { const a = mouse.aim.x < .5 ? 0 : 4; set(a, high(mouse.aim.y)); set(a + 1, ((a ? mouse.aim.x - .5 : mouse.aim.x) - .06) / .38); } }
 document.addEventListener("visibilitychange", () => { if (document.hidden) { hands.clear(); side.L = side.R = null; } });
 
@@ -132,30 +141,44 @@ function draw(t) {
   if (S.leaves !== "Hold" && session.live()) { if (S.layout === "Hands") for (const [k, a] of [["L", 0], ["R", 4]]) if (!side[k]) for (const i of [0, 2, 3]) list[a + i].v *= .94; if (S.layout === "Stretch" && !(side.L && side.R)) { list[0].v *= .94; list[2].v *= .94; } }
   ({ Hands: drawHands, Stretch: drawStretch, Faders: drawFaders, Orbit: drawOrbit })[S.layout](g, W, H, z, list, font, t);
   const w = .88 / n; list.forEach((c, i) => {                                 // the cards
-    const x = (.06 + i * w + .005) * W, y = CARD.y0 * H, cw = (w - .01) * W, ch = (CARD.y1 - CARD.y0) * H, off = c.to === "off", hot = !menu && pts.some(p => cardAt(p) === i), rgb = colour(i), v = off ? 0 : out(c) / 127, live = teach?.c === c;
+    const x = (.06 + i * w + .005) * W, y = CARD.y0 * H, cw = (w - .01) * W, ch = (CARD.y1 - CARD.y0) * H, off = c.to === "off", hot = !palette.open && pts.some(p => cardAt(p) === i), rgb = colour(i), v = off ? 0 : out(c) / 127, live = teach?.c === c;
     g.beginPath(); g.roundRect(x, y, cw, ch, 14); g.fillStyle = hot ? `rgba(${T.accentRGB},.2)` : `rgba(18,18,25,${off ? .5 : .82})`; g.fill(); if (hot || live) { g.strokeStyle = T.accent; g.lineWidth = 2; g.stroke(); }
     g.textAlign = "left"; g.textBaseline = "alphabetic"; font(12, 500); g.fillStyle = "#a9a4b0"; g.fillText(c.label, x + 12, y + ch * .28, cw - (off ? 24 : 56)); font(15); g.fillStyle = off ? "#7d7886" : T.ink; g.fillText(off ? "Pinch to set" : nameOf(c.to), x + 12, y + ch * .57, cw - 24);
     if (!off) { g.textAlign = "right"; font(15); g.fillStyle = `rgb(${rgb})`; g.fillText(c.to === "bend" ? Math.round(out(c) / 127 * 200 - 100) : Math.round(out(c)), x + cw - 12, y + ch * .28); const by = y + ch * .76; g.fillStyle = "rgba(255,255,255,.12)"; g.beginPath(); g.roundRect(x + 12, by, cw - 24, 6, 3); g.fill(); g.fillStyle = `rgb(${rgb})`; g.beginPath(); g.roundRect(x + 12, by, Math.max(6, (cw - 24) * v), 6, 3); g.fill(); }
   });
   if (bar().length) drawBar(g, bar(), pts, W, H);
-  if (menu) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a layout", current: S.layout, drawTile(g, r, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; font(24); g.fillText(r.name, x + w / 2, y + h * .42, w * .9); g.fillStyle = "#b3aebb"; font(15, 500); g.fillText(LAYOUTS[r.name].about, x + w / 2, y + h * .62, w * .9); } });
+  drawTips(g, tips(), pts, W, H);
   drawToast(g, guide.active() ? null : session.toast(), W, H); if (guide.nudge(t)) drawNudge(g, W, H);
-  for (const h of hands.list()) drawHand(g, h, W, H, { color: h === side.L ? T.blueRGB : T.accentRGB, dots: [] }); drawPointers(g, hands, W, H, { show: () => !editing });
+  for (const h of hands.list()) drawHand(g, h, W, H, { color: h === side.L ? T.blueRGB : T.accentRGB, dots: [] }); if (!editing) palette.draw(g, bar(), pts, W, H); drawPointers(g, hands, W, H, { show: h => !editing && (S.layout !== "Hands" || h.pinched || reaching(h) || h.aim.y < TOP) });
 }
 const word = (g, s, x, y) => { g.textAlign = "center"; g.textBaseline = "middle"; const w = g.measureText(s).width + 22; g.beginPath(); g.roundRect(x - w / 2, y - 15, w, 30, 15); g.fillStyle = "rgba(14,14,20,.85)"; g.fill(); g.fillStyle = T.ink; g.fillText(s, x, y); };
+const shown = c => c.to === "bend" ? Math.round(out(c) / 127 * 200 - 100) : Math.round(out(c));
+/** A movement's name and what it's sending, beside the hand that's making it. */
+function chip(g, W, z, font, c, i, x, y, right) {
+  const off = c.to === "off", a = off ? c.label.replace(/^(Left|Right) /, "").replace(/^./, s => s.toUpperCase()) : nameOf(c.to), b = off ? "" : String(shown(c)); font(16); const wa = g.measureText(a).width, wb = b ? g.measureText("000").width + 10 * z : 0, w = wa + wb + 24 * z, X = clamp(right ? x : x - w, 6, W - w - 6);
+  g.beginPath(); g.roundRect(X, y - 15 * z, w, 30 * z, 15 * z); g.fillStyle = "rgba(14,14,20,.82)"; g.fill(); if (!off) { g.save(); g.clip(); g.fillStyle = `rgba(${colour(i)},.3)`; g.fillRect(X, y - 15 * z, w * out(c) / 127, 30 * z); g.restore(); }
+  g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = T.ink; g.fillText(a, X + 12 * z, y); g.textAlign = "right"; g.fillStyle = `rgb(${colour(i)})`; g.fillText(b, X + w - 12 * z, y);
+}
 let trails = [[], []];
+/** Each hand carries its own level: a column that rises to the palm wherever the hand goes, with a trail drifting off behind it. */
 function drawHands(g, W, H, z, list, font, t) {
-  g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2, TOP * H); g.lineTo(W / 2, FLOOR * H); g.stroke();
-  [["L", 0], ["R", 4]].forEach(([k, a], s) => {                              // each hand draws the curve it is sending
-    const h = side[k], rgb = colour(a), x0 = s ? .5 : 0, y = mix(.78, .22, list[a].now ?? list[a].v) * H, tr = trails[s]; tr.push({ t, y }); while (t - tr[0].t > 4000) tr.shift(); const px = p => (x0 + .5 - (t - p.t) / 4000 * .5) * W;
-    const f = g.createLinearGradient(0, TOP * H, 0, .78 * H); f.addColorStop(0, `rgba(${rgb},${h ? .3 : .12})`); f.addColorStop(1, `rgba(${rgb},0)`); g.beginPath(); g.moveTo(px(tr[0]), .78 * H); tr.forEach(p => g.lineTo(px(p), p.y)); g.lineTo((x0 + .5) * W, .78 * H); g.closePath(); g.fillStyle = f; g.fill();
-    g.beginPath(); tr.forEach((p, i) => g[i ? "lineTo" : "moveTo"](px(p), p.y)); g.strokeStyle = `rgba(${rgb},${h ? .95 : .4})`; g.lineWidth = 3 * z; g.stroke(); if (h?.froze) { font(15); word(g, "Held", h.aim.x * W, h.aim.y * H + 44 * z); }
+  const low = .78 * H; g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2, TOP * H); g.lineTo(W / 2, FLOOR * H); g.stroke(); let any = false;
+  [["L", 0], ["R", 4]].forEach(([k, a], s) => {
+    const h = side[k] || (mouse.down && !side.L && !side.R && (mouse.aim.x < .5) === !s ? { palm: mouse.aim, aim: mouse.aim, size: .06 } : null), rgb = colour(a), tr = trails[s], out = s ? 1 : -1; if (h) { any = true; const y = h.froze ? h.stay?.y ?? h.palm.y : h.palm.y, x = h.froze ? h.stay?.x ?? h.palm.x : h.palm.x; const old = tr.at(-1); if (!old || old.of !== h.t || !h.t) tr.push({ t, x, y, of: h.t }); if (!h.froze) h.stay = { x: h.palm.x, y: h.palm.y }; } while (tr.length && t - tr[0].t > 1600) tr.shift();
+    g.lineCap = "round"; for (let i = 1; i < tr.length; i++) { const p = tr[i - 1], q = tr[i], f = 1 - (t - q.t) / 1600; if (q.t - p.t > 200) continue; const px = v => (v.x - out * (t - v.t) / 1000 * .11) * W; for (const [w, al] of [[12, .1], [3, .7]]) { g.beginPath(); g.moveTo(px(p), p.y * H); g.lineTo(px(q), q.y * H); g.strokeStyle = `rgba(${rgb},${al * f * f})`; g.lineWidth = w * z * (.3 + .7 * f); g.stroke(); } }
+    if (!h) return; const at = h.froze && h.stay || h.palm, x = at.x * W, y = clamp(at.y, .1, .8) * H, w = 34 * z, live = !h.froze;
+    if (y < low) { const f = g.createLinearGradient(0, y, 0, low); f.addColorStop(0, `rgba(${rgb},${live ? .6 : .3})`); f.addColorStop(1, `rgba(${rgb},.06)`); g.beginPath(); g.roundRect(x - w / 2, y, w, low - y, [w / 2, w / 2, 0, 0]); g.fillStyle = f; g.fill(); }
+    glow(g, x, y, 46 * z, rgb, .7); g.beginPath(); g.moveTo(x - 46 * z, y); g.lineTo(x + 46 * z, y); g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 4 * z; g.stroke(); g.beginPath(); g.arc(x, y, 9 * z, 0, 7); g.fillStyle = T.ink; g.fill();
+    const busy = cardAt(h.aim) >= 0, set = [0, 1, 2, 3].filter(i => list[a + i].to !== "off"), X = x + out * Math.max(.085, h.size * .95) * W; if (!busy) set.forEach((i, n) => chip(g, W, z, font, list[a + i], a + i, X, clamp(y + (n - (set.length - 1) / 2) * 38 * z, TOP * H + 10, FLOOR * H), out > 0));
+    if (h.froze) { font(15); word(g, "Held", x, y - 40 * z); }
   });
+  if (!any && session.live()) { font(17); word(g, "Raise a hand", W / 2, H * .46); }
 }
 function drawStretch(g, W, H, z, list, font) {
-  const a = side.L?.p, b = side.R?.p; font(17); if (!a || !b) { word(g, "Raise both hands to stretch the band", W / 2, H * .46); return; }
+  const a = side.L?.palm, b = side.R?.palm; font(17); if (!a || !b) { word(g, "Raise both hands to stretch the band", W / 2, H * .46); return; }
   const k = list[0].now ?? 0, held = side.L.froze || side.R.froze, x0 = a.x * W, y0 = a.y * H, x1 = b.x * W, y1 = b.y * H, sag = (1 - k) * 90 * z, wob = Math.sin(performance.now() / 45) * k * 5 * z;
-  for (const [w, al] of [[26, .1], [13, .22], [4, 1]]) { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag + wob, x1, y1); g.strokeStyle = `rgba(${colour(k > .7 ? 0 : 1)},${al})`; g.lineWidth = w * z * (1.25 - .7 * k); g.stroke(); } for (const [x, y] of [[x0, y0], [x1, y1]]) glow(g, x, y, 34 * z, colour(1), .8); if (held) word(g, "Held", (x0 + x1) / 2, (y0 + y1) / 2 + sag * .5 - 34);
+  for (const [w, al] of [[26, .1], [13, .22], [4, 1]]) { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag + wob, x1, y1); g.strokeStyle = `rgba(${colour(k > .7 ? 0 : 1)},${al})`; g.lineWidth = w * z * (1.25 - .7 * k); g.stroke(); } for (const [x, y] of [[x0, y0], [x1, y1]]) glow(g, x, y, 34 * z, colour(1), .8);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag * .5, set = list.map((c, i) => i).filter(i => list[i].to !== "off"); set.forEach((i, n) => { font(16); const c = list[i], w = g.measureText(nameOf(c.to)).width + g.measureText("000").width + 34 * z; chip(g, W, z, font, c, i, mx - w / 2, clamp(my + 34 * z + n * 36 * z, 0, FLOOR * H + 10), true); }); if (held) { font(15); word(g, "Held", mx, my - 34 * z); }
 }
 function drawFaders(g, W, H, z, list) {
   list.forEach((c, i) => { const x = faderX(i) * W, y0 = TOP * H, y1 = FLOOR * H, y = mix(y1, y0, c.now ?? c.v), rgb = colour(i), on = grabbed(i), w = .062 * W; g.beginPath(); g.roundRect(x - 5 * z, y0, 10 * z, y1 - y0, 5 * z); g.fillStyle = "rgba(255,255,255,.1)"; g.fill(); g.beginPath(); g.roundRect(x - 5 * z, y, 10 * z, y1 - y, 5 * z); g.fillStyle = `rgba(${rgb},.75)`; g.fill(); if (on) glow(g, x, y, 60 * z, rgb, .8); g.beginPath(); g.roundRect(x - w / 2, y - 15 * z, w, 30 * z, 12 * z); g.fillStyle = on ? T.accent : `rgb(${rgb})`; g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x - w * .3, y - 1, w * .6, 2); });
@@ -171,7 +194,7 @@ const L = (group, id, name, title, text, goal, demo, more = {}) => ({ group, id,
 const pull = t => { const u = (t / 2.6) % 1, k = clamp((u - .3) / .4, 0, 1); return { pinch: u > .18 && u < .85 ? 1 : 0, k }; };
 const box = (x, y, w, h, on) => (g, W, H, rgb) => { g.beginPath(); g.roundRect(W * (x - w / 2), H * (y - h / 2), W * w, H * h, 6); g.fillStyle = `rgba(${rgb},${on ? .9 : .4})`; g.fill(); };
 guide = session.guide = makeGuide({ page: "control", title: "Shape sounds with your hands", start: session.startCamera, live: () => session.live(), seen: () => hands.list().length > 0, aims: () => hands.list(), moves: ["height", "both", "fader", "throw"],
-  onBegin(l) { menu = false; finish(); if (S.layout !== l.layout) setLayout(l.layout); },
+  onBegin(l) { palette.close(); finish(); if (S.layout !== l.layout) setLayout(l.layout); },
   lessons: [
     L("Hands", "height", "Raise and lower", "Raise and lower a hand", "Height is a value from 0 to 127. Go right to the top and back to the bottom, twice.", reps(2, () => [0, 4].some(i => cards()[i].v > .85), () => [0, 4].every(i => cards()[i].v < .25)), t => [{ x: .5, y: .72 - .4 * wave(t, 2.6), size: .26 }], { begin() { cards()[0].v = cards()[4].v = 0; }, says: seen(() => "Watch the card at the bottom fill up.") }),
     L("Hands", "both", "Both hands", "Use both hands", "Each hand has its own values, so you can swell one while the other falls. Keep both moving.", keep(3, () => side.L && side.R && Math.abs((side.L.palmVel?.y || 0)) + Math.abs(side.R.palmVel?.y || 0) > .12), t => [{ x: .73, y: .7 - .35 * wave(t, 2.6), size: .22 }, { x: .27, y: .35 + .35 * wave(t, 2.6), size: .22, left: true }], { says: seen(() => side.L && side.R ? "Now move them both." : "Bring up your other hand.") }),
@@ -180,8 +203,8 @@ guide = session.guide = makeGuide({ page: "control", title: "Shape sounds with y
     L("Layouts", "fader", "Faders", "Pinch a fader and move it", "It stays where you leave it. Move three.", more(3, () => did.grabs), t => { const { pinch, k } = pull(t); return [{ x: .42, y: .7 - .35 * k, size: .28, pinch, under: box(.5, .5 + .1 - .35 * k, .16, .1, pinch) }]; }, { layout: "Faders", says: seen(() => hands.list().some(h => h.fader != null) ? "Up or down, then let go." : "Put the ring on a fader and pinch.") }),
     L("Layouts", "throw", "Orbit", "Throw the ball", "Pinch to catch it, swing your hand and let go. It keeps bouncing, and the sound moves with it. Throw it twice.", more(2, () => did.throws), t => { const u = (t / 2.4) % 1, k = clamp((u - .3) / .25, 0, 1), f = clamp((u - .55) / .4, 0, 1); return [{ x: .3 + .22 * k, y: .6 - .1 * k, size: .26, pinch: u > .15 && u < .55 ? 1 : 0, under(g, W, H, rgb) { g.beginPath(); g.arc(W * (.38 + .22 * k + .35 * f), H * (.44 - .1 * k - .12 * f), H * .07, 0, 7); g.fillStyle = `rgb(${rgb})`; g.fill(); } }]; }, { layout: "Orbit", says: seen(() => hands.list().some(h => h.ball) ? "Swing, and let go while you're moving." : "Pinch anywhere to catch it.") }),
     L("Set it up", "assign", "Choose what it drives", "Pinch a card", "The cards along the bottom show what each movement drives. Pinch one, then pinch something new for it to drive.", more(1, () => did.assigns), t => { const p = hold(t); return [{ x: .5, y: .6, size: .28, pinch: p, under: box(.56, .5, .4, .2, p > .5) }]; }, { says: seen(() => editing ? "Pinch any name in the list." : "Reach down to a card and pinch.") }),
-    L("Set it up", "layouts", "Change layout", "Try every layout", "The glowing buttons at the top move through the four layouts. Visit three.", collect(3, () => S.layout), t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], { says: seen(() => `This is ${S.layout}. ${LAYOUTS[S.layout].about}.`) }),
+    L("Set it up", "layouts", "Change layout", "Try every layout", "Pinch the glowing button, slide down to a layout and let go. Visit three.", collect(3, () => S.layout), t => [{ x: .5, y: .5, size: .3, pinch: hold(t) }], { says: seen(() => `This is ${S.layout}. ${LAYOUTS[S.layout].about}.`) }),
   ] });
 midiPanel(midi, () => {});
 function frame() { requestAnimationFrame(frame); const t = performance.now(); guide.frame(t); hands.prune(t); reach.frame(!panel.hidden); draw(t); } requestAnimationFrame(frame);
-window.__air = { guide, hands, session, midi, S, cards, side, did, bar, tiles, setLayout, ball, press, editing: () => editing, teach: () => teach };
+window.__air = { guide, hands, session, midi, S, cards, side, did, bar, palette, tips, setLayout, ball, press, editing: () => editing, teach: () => teach };

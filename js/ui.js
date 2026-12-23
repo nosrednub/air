@@ -1,4 +1,4 @@
-// Shared in-view interface for the "Play the …" pages: the button bar and menus you can use by
+// Shared in-view interface for the "Play the …" pages: the button bar you can use by
 // pinch-and-hold (or mouse), full screen, status toasts, and undo history.
 
 import { T } from "./theme.js";
@@ -7,8 +7,6 @@ export const isFull = () => !!(document.fullscreenElement || document.webkitFull
 export const hitRect = (p, r, pad = 0) => !!p && p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
 /** The bar button at p. A hand reaching for the very top starts to leave the camera's view, so anywhere just below a button counts too. */
 export const barAt = (p, items) => p && p.y < BAR + .035 ? items.find(b => !b.plain && p.x >= b.x0 - .004 && p.x <= b.x1 + .004) : null;
-/** The menu tile at p, or the nearest one when p is in the gap between two. */
-export const tileAt = (p, tiles) => { if (!p) return null; let best = null, d = .022; for (const t of tiles) { const k = Math.hypot(Math.max(t.x0 - p.x, 0, p.x - t.x1), Math.max(t.y0 - p.y, 0, p.y - t.y1)); if (k < d) { d = k; best = t; } } return best; };
 /**
  * Where each hand is pointing. Always drawn last, over menus and buttons, with a dark edge so it shows on anything.
  * The ring tightens as thumb and finger close and fills when they touch. charge(h) 0..1 closes a circle round a held
@@ -49,7 +47,9 @@ export function layoutBar(left, right = []) {
   for (const it of [...right].reverse()) { items.push({ ...it, x0: xr - it.w, y0, x1: xr, y1 }); xr -= it.w + .008; }
   return items;
 }
-export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full screen" : "Full screen", w: .13 });
+export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit" : "Full screen", w: .095 });
+/** The buttons every page has at the right. */
+export const sideButtons = guide => [...(guide?.active() ? [{ id: "moves", label: "End lesson", w: .1, on: true }] : [{ id: "learn", label: "Tutorial", w: .076 }, { id: "set", label: "Settings", w: .078 }]), fullscreenButton()];
 
 /** aims: points (view fractions) of open hands / the mouse, used for hover highlights. */
 export function drawBar(g, items, aims, W, H) {
@@ -61,30 +61,9 @@ export function drawBar(g, items, aims, W, H) {
     if (it.glow) { const k = .5 + .5 * Math.sin(performance.now() / 260); for (const [w, a] of [[14, .16], [7, .3]]) { g.beginPath(); g.roundRect(it.x0 * W, it.y0 * H, (it.x1 - it.x0) * W, (it.y1 - it.y0) * H, 10); g.strokeStyle = `rgba(${T.accentRGB},${a * (.4 + k)})`; g.lineWidth = w; g.stroke(); } }      // the button a lesson is talking about
     roundBox(g, it, W, H, 10, hot ? `rgba(${T.accentRGB},.2)` : it.on ? `rgba(${T.accentRGB},.12)` : "rgba(255,255,255,.06)", hot || it.on ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.13)");
     g.fillStyle = hot || it.on ? T.accent : T.ink;
-    g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W * .9);
-  }
-  g.textAlign = "left"; g.textBaseline = "alphabetic";
-}
-
-/** Grid of menu tiles inside box { x0, x1, y0, y1 } (view fractions). */
-export function gridTiles(names, cols, box, gx = .015, gy = .025) {
-  const rows = Math.ceil(names.length / cols);
-  const w = (box.x1 - box.x0 - gx * (cols - 1)) / cols, h = (box.y1 - box.y0 - gy * (rows - 1)) / rows;
-  return names.map((name, i) => {
-    const c = i % cols, r = Math.floor(i / cols), x0 = box.x0 + c * (w + gx), y0 = box.y0 + r * (h + gy);
-    return { name, x0, y0, x1: x0 + w, y1: y0 + h };
-  });
-}
-/** Full-view menu overlay. drawTile(g, tile, { x, y, w, h, hot, cur }) draws a tile's contents. */
-export function drawMenu(g, tiles, aims, W, H, { title, titleY = .15, current, drawTile }) {
-  g.fillStyle = "rgba(14,14,17,.88)"; g.fillRect(0, BAR * H, W, H - BAR * H);
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = T.accent; g.font = `600 ${Math.round(clamp(W * .02, 14, 30))}px system-ui`;
-  g.fillText(title, W / 2, titleY * H);
-  for (const t of tiles) {
-    const hot = aims.some(p => tileAt(p, tiles) === t), cur = t.name === current;
-    roundBox(g, t, W, H, 16, hot ? `rgba(${T.accentRGB},.14)` : "rgba(255,255,255,.04)", hot || cur ? `rgba(${T.accentRGB},.7)` : "rgba(255,255,255,.12)");
-    drawTile(g, t, { x: t.x0 * W, y: t.y0 * H, w: (t.x1 - t.x0) * W, h: (t.y1 - t.y0) * H, hot, cur });
+    const f = clamp(W * .0135, 11, 19);
+    if (it.cap && H > 420) { g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + (it.y1 - it.y0) * .67) * H, (it.x1 - it.x0) * W * .88); g.fillStyle = "#a19ca9"; g.font = `550 ${Math.round(f * .74)}px system-ui`; g.fillText(it.cap, (it.x0 + it.x1) / 2 * W, (it.y0 + (it.y1 - it.y0) * .27) * H, (it.x1 - it.x0) * W * .88); g.font = `600 ${Math.round(f)}px system-ui`; }
+    else g.fillText(it.label, (it.x0 + it.x1) / 2 * W, (it.y0 + it.y1) / 2 * H, (it.x1 - it.x0) * W * .9);
   }
   g.textAlign = "left"; g.textBaseline = "alphabetic";
 }
