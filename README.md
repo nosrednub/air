@@ -30,7 +30,7 @@ Every page also plays on a phone, using the front camera. It was built for Safar
 
 The bar shows what you use most. The rest is behind **Menu**, in tiles big enough to pinch from where you're standing. The screen stays on while you play. If a call or another app interrupts the sound, tap the button that appears to bring it back.
 
-The first quick settings stay along the top. The rest are behind **Menu**, as tiles big enough to pinch from arm's length. The tips along the bottom are left out, to leave room to play.
+The tips along the bottom are left out on a phone, to leave room to play.
 
 Safari can't send MIDI, so on an iPhone the MIDI settings and the Control page are hidden. **Control** works on an Android phone, best sideways.
 
