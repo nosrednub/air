@@ -41,7 +41,7 @@ let ticked = performance.now();
 setInterval(() => {
   const t = performance.now(), dt = Math.min(50, t - ticked); ticked = t; if (S.layout === "Orbit") orbit(dt / 1000);
   if (teach && t > teach.until) { teach = null; cards().forEach(c => { c.sent = null; }); }
-  for (const c of cards()) { c.now ??= c.v; c.now += (c.v - c.now) * (1 - Math.exp(-dt / (4 + 420 * c.smooth * c.smooth))); if (Math.abs(c.v - c.now) < .0015) c.now = c.v; if (teach) { if (teach.c === c) { const was = c.now; c.now = .5 - .5 * Math.cos((t - teach.from) / 260); send(c); c.now = was; } } else send(c); }
+  for (const c of cards()) { c.now ??= c.v; c.now += (c.v - c.now) * (1 - Math.exp(-dt / (4 + 420 * c.smooth * c.smooth))); if (Math.abs(c.v - c.now) < .0015) c.now = c.v; if (teach) { if (teach.c === c) { const was = c.now; c.now = .5 - .5 * Math.cos((t - teach.from) / 260); send(c); c.now = was; } } else if (c !== editing) send(c); }      // while you choose, nothing goes to the controls you pass on the way
 }, 8);
 
 // ---------- hands to values ----------
@@ -54,7 +54,7 @@ const set = (i, v) => { cards()[i].v = clamp(v, 0, 1); }, high = y => (.78 - y) 
 function move(t) {
   if (busy()) return; const two = side.L && side.R;
   for (const h of hands.list()) { h.soft ||= new PointFilter(2.2, 20); if (h.softT !== h.t) { h.p = h.soft.next(h.palm.x, h.palm.y, t); h.softT = h.t; } }
-  if (S.layout === "Hands") for (const [k, at] of [["L", 0], ["R", 4]]) { const h = side[k]; if (!h || h.ui || h.pinched) continue; set(at, high(h.p.y)); set(at + 1, ((k === "L" ? h.p.x : h.p.x - .5) - .06) / .38); set(at + 2, h.open); set(at + 3, h.twist); }
+  if (S.layout === "Hands") for (const [k, at] of [["L", 0], ["R", 4]]) { const h = side[k]; if (!h || h.ui || h.pinched || cardAt(h.aim) >= 0 || barAt(h.aim, bar())) continue; set(at, high(h.p.y)); set(at + 1, ((k === "L" ? h.p.x : h.p.x - .5) - .06) / .38); set(at + 2, h.open); set(at + 3, h.twist); }
   if (S.layout === "Stretch" && two && !side.L.pinched && !side.R.pinched) { const a = side.L.p, b = side.R.p; set(0, (hands.dist(a, b) - .14) / .56); set(1, .5 - Math.atan2((b.y - a.y) * hands.ar(), b.x - a.x) / 2.1); set(2, high((a.y + b.y) / 2)); set(3, ((a.x + b.x) / 2 - .2) / .6); }
   for (const h of [...hands.list(), mouse]) { if (h.fader != null) set(h.fader, h.from + (h.y0 - h.aim.y) / (FLOOR - TOP)); if (h.ball) { ball.x = clamp(h.aim.x, .04, .96); ball.y = clamp(h.aim.y, TOP, FLOOR); ball.past.push({ x: ball.x, y: ball.y, t }); while (ball.past.length > 2 && t - ball.past[0].t > 110) ball.past.shift(); } }
 }
@@ -105,7 +105,7 @@ const chips = (el, names, fn) => names.forEach(n => { const b = document.createE
 chips("layouts", LAYOUT_NAMES, setLayout); chips("leaves", ["Hold", "Fall to zero"], n => { S.leaves = n; mark("leaves", n); save(); }); mark("leaves", S.leaves); mark("layouts", S.layout);
 for (let i = 0; i < 16; i++) $("chan").add(new Option(i + 1, i, false, i === S.channel)); $("chan").addEventListener("input", () => { S.channel = +$("chan").value; cards().forEach(c => { c.sent = null; }); save(); });
 $("drag").value = S.drag; $("drag").addEventListener("input", () => { S.drag = +$("drag").value; save(); }); $("resetBtn").addEventListener("click", () => { S.sets[S.layout] = fresh(S.layout); save(); say("Back to how it started."); });
-const connect = () => midi.connect().then(() => midi.on ? say(`Sending to ${midi.out.name}.`, "ok") : guide.settings()).catch(() => say("The browser didn't allow MIDI. You can change that in its site settings.", "err"));
+const connect = () => midi.connect().then(() => midi.on ? say(`Sending to ${midi.out.name}.`, "ok") : guide.settings()).catch(() => say(navigator.requestMIDIAccess ? "The browser didn't allow MIDI. You can change that in its site settings." : "This browser can't send MIDI. Chrome, Edge and Firefox can.", "err"));
 const bar = () => !guide?.ready() ? [] : layoutBar([{ id: "prev", label: "◀", w: .045 }, { id: "pick", label: S.layout, w: .13, on: menu, glow: guide.lesson() === "layouts" }, { id: "next", label: "▶", w: .045, glow: guide.lesson() === "layouts" }, { gap: .012 }, midi.on ? { id: "to", label: `Sending to ${midi.out.name}`, w: .25, plain: true } : { id: "midi", label: "Connect MIDI", w: .13 }],
   [guide.active() ? { id: "moves", label: "End lesson", w: .1, on: true } : { id: "set", label: "Settings", w: .09 }, fullscreenButton()]);
 const tiles = () => gridTiles(LAYOUT_NAMES, 2, { x0: .1, x1: .9, y0: .2, y1: .88 });
