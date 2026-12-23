@@ -113,7 +113,7 @@ export function makeStatus(el) {
 }
 export function drawToast(g, toast, W, H) {
   if (!toast || performance.now() - toast.t > 3500) return;
-  if (phone.on) { if (phone.more || performance.now() - (phone.menuAt || -1e9) < 60) return; g.globalAlpha = clamp((3500 - (performance.now() - toast.t)) / 500, 0, 1); pill(g, toast.msg, W, H - 74, toast.kind === "err"); g.globalAlpha = 1; return; }
+  if (phone.on) { if (phone.more || performance.now() - (phone.menuAt || -1e9) < 60) return; g.globalAlpha = clamp((3500 - (performance.now() - toast.t)) / 500, 0, 1); pill(g, toast.msg, W, H, toast.kind === "err"); g.globalAlpha = 1; return; }
   g.font = `600 ${Math.round(clamp(W * .012, 12, 18))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
   const w = g.measureText(toast.msg).width + 32, hgt = 34, x = W / 2 - w / 2, y = BAR * H + 12;
   g.globalAlpha = clamp((3500 - (performance.now() - toast.t)) / 500, 0, 1);
@@ -173,10 +173,10 @@ export function fitRow(list) {
   for (const i of list) { if (rows > 1 && out.length < rows && run > all * .5) out.push([]); out[out.length - 1].push(i); run += i.x1 - i.x0; }
   return out.flatMap((r, n) => { const sum = r.reduce((s, i) => s + Math.max(.06, i.x1 - i.x0), 0), room = W - 20 - 8 * (r.length - 1); let x = 10; return r.map(i => { const w = Math.max(.06, i.x1 - i.x0) / sum * room, o = { ...i, x0: x / W, x1: (x + w) / W, y0: BAR + (8 + n * (h + 8)) / H, y1: BAR + (8 + n * (h + 8) + h) / H }; x += w + 8; return o; }); });
 }
-/** A message on a dark background, wrapped to fit. y: its top edge, moved up if it runs to more than two lines. */
+/** A message on a dark background, wrapped to fit. y: its top edge, but never lower than just above the meters. */
 export function pill(g, text, W, y, bad = false) {
   g.font = "600 17px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; const lines = [""], max = Math.min(W - 48, 460);
   for (const w of text.split(" ")) { const s = (lines[lines.length - 1] + " " + w).trim(); if (g.measureText(s).width > max && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = s; }
-  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 32, h = lines.length * 23 + 16; y = Math.min(y, phone.H - h - 10); g.beginPath(); g.roundRect(W / 2 - w / 2, y, w, h, 20); g.fillStyle = bad ? "rgba(60,30,30,.95)" : "rgba(20,20,26,.94)"; g.fill();
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 32, h = lines.length * 23 + 16; y = Math.min(y, phone.H - h - 58); g.beginPath(); g.roundRect(W / 2 - w / 2, y, w, h, 20); g.fillStyle = bad ? "rgba(60,30,30,.95)" : "rgba(20,20,26,.94)"; g.fill();
   g.fillStyle = bad ? "#e3b1ab" : T.ink; lines.forEach((l, i) => g.fillText(l, W / 2, y + 8 + 23 * (i + .5))); g.textAlign = "left"; g.textBaseline = "alphabetic";
 }

@@ -32,7 +32,8 @@ video?.addEventListener("resize", () => { map = null; });                    // 
 
 /**
  * On a phone the picture is cropped to fill the screen, and runs on behind the notch, so where a hand is in the camera's
- * picture isn't where it is in the view. This converts one to the other. Hands just outside the view are still followed.
+ * picture isn't where it is in the view. This converts one to the other, and leaves out hands that are out of view, such as one
+ * resting on the table: it would be odd to hear a hand you can't see.
  */
 export function toView(res) {
   if (!phone.on || !video.videoWidth) return res;
@@ -41,14 +42,16 @@ export function toView(res) {
     map = { sx: vw * k / S.width, sy: vh * k / S.height, x: 1 - (V.left + V.width / 2 - S.left) / S.width, y: (V.top + V.height / 2 - S.top) / S.height };
   }
   const { sx, sy, x, y } = map;
-  return { ...res, landmarks: (res.landmarks || []).map(l => l.map(p => ({ x: x + (p.x - .5) * sx, y: y + (p.y - .5) * sy, z: p.z * sx }))) };
+  const all = (res.landmarks || []).map(l => l.map(p => ({ x: x + (p.x - .5) * sx, y: y + (p.y - .5) * sy, z: p.z * sx }))), inside = (a, b) => a > -.03 && a < 1.03 && b > -.03 && b < 1.03;
+  const keep = all.map(l => inside((l[4].x + l[8].x) / 2, (l[4].y + l[8].y) / 2) || inside(l[9].x, l[9].y)), only = list => list?.filter((_, i) => keep[i]);
+  return { ...res, landmarks: only(all), worldLandmarks: only(res.worldLandmarks), handedness: only(res.handedness), handednesses: only(res.handednesses) };
 }
 /** How far the camera sees past each edge of the view, in view fractions: { x0, x1, y0, y1 } of the whole picture. */
 export function seen() { if (!phone.on || !map) return { x0: 0, x1: 1, y0: 0, y1: 1 }; const { sx, sy, x, y } = map; return { x0: 1 - x - sx / 2, x1: 1 - x + sx / 2, y0: y - sy / 2, y1: y + sy / 2 }; }
 
 // ---------- camera ----------
 /** A 4:3 picture sees more above, below and beside the view than 16:9, and this size is plenty for the tracker. */
-export const cameraWish = () => phone.on ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } : null;
+export const cameraWish = () => phone.on ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 }, resizeMode: { ideal: "none" }, frameRate: { ideal: 60 } } : null;
 export const WHY_PHONE = {
   NotAllowedError: /Android/.test(navigator.userAgent) ? "The camera isn't allowed. Tap the icon beside the address, choose Permissions, and allow the camera." : "The camera isn't allowed. Tap the page menu beside the address, choose Website Settings, and set Camera to Allow. Then try again.",
   NotReadableError: "Another app is using the camera. Close it and try again.",
@@ -120,7 +123,7 @@ export function setupPhone(session, { stream, reopen, sound, clear }) {
     still = video.currentTime === at ? still + 1 : 0; at = video.currentTime;
     if (track()?.readyState === "ended" || still >= 5) again(); else if (still >= 2) video.play().catch(() => {});
     // too slow to use 60 pictures a second: ask for 30, which are brighter and make less heat
-    if (!eased && phone.on && session.stats()?.detect > 24 && session.stats().fps) { eased = true; track()?.applyConstraints({ ...cameraWish(), frameRate: { ideal: 30 } }).catch(() => {}); }
+    if (!eased && phone.on && session.stats()?.detect > 24 && session.stats().fps) { eased = true; const { width, height } = track()?.getSettings?.() || {}; if (width) track().applyConstraints({ width: { ideal: width }, height: { ideal: height }, resizeMode: { ideal: "none" }, frameRate: { ideal: 30 } }).catch(() => {}); }      // the size it already is, or some browsers crop to the one first asked for
   }, 1000);
   onShape(turned => { if (turned) clear(); });
   if (!navigator.requestMIDIAccess) document.documentElement.classList.add("no-midi");
