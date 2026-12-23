@@ -24,7 +24,7 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
 .moves { flex-wrap: wrap; gap: 8px 10px; margin-bottom: 14px; } .welcome .move { width: calc(50% - 5px); font-size: 16px; gap: 2px; } .welcome .move canvas { height: clamp(56px, 13vh, 120px); }
 .prop { font-size: 16px; line-height: 1.35; color: var(--ink); margin: 0 auto 14px; max-width: 34em; }
 .btn { min-height: 48px; font-size: 16px; } .btn.big { min-height: 58px; padding: 0 34px; } .welcome-note { font-size: 14px; }
-.stage button { touch-action: manipulation; }
+.stage button { touch-action: manipulation; } .welcome-go.again { margin-top: 12px; }
 
 /* the coach: under the view upright, beside it sideways, so it never covers what you're reaching for */
 .coach, .stageWrap:not(:fullscreen) .coach { position: relative; z-index: 5; width: auto; margin: 0; translate: none; min-height: 0; border-radius: 20px 20px 0 0; margin-bottom: calc(-1 * var(--b)); padding: 10px 14px calc(12px + var(--b)); gap: 3px 12px; display: grid; align-items: center; grid-template: "small small go" auto "demo title title" auto "demo count count" auto "demo text text" auto "demo says says" auto / 84px 1fr auto; }
@@ -56,5 +56,5 @@ body:has(.welcome:not([hidden])) .top { display: block; position: fixed; z-index
   .welcome { padding-top: calc(var(--t) + 64px); } .welcome h2 { font-size: 21px; margin-bottom: 6px; } .moves { gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; } .welcome .move { width: 23%; font-size: 14px; } .welcome .move canvas { height: clamp(40px, 20vh, 90px); } .prop { margin-bottom: 8px; font-size: 15px; max-width: none; } .welcome-note { margin-top: 6px; }
   .btn.big, .welcome-go .btn:not(.big) { min-height: 50px; } .tabs a { padding: 9px 0; } body:has(.welcome:not([hidden])) .top { top: calc(var(--t) + 6px); }
   .library .move { width: calc(25% - 8px); font-size: 16px; } .library header p { flex: 1; order: 0; } .library header h2 { flex: none; }
-  .sheet .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sheet section.wide { grid-column: 1 / -1; } .sheet header .tabs { flex: 1; order: 0; }
+  .sheet .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sheet section.wide { grid-column: 1 / -1; } .sheet header .tabs { flex: 1; order: 0; } .stepper b { font-size: 14px; }
 }

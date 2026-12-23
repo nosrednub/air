@@ -85,7 +85,7 @@ export function minder(ctx) {
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}            // or the iPhone's silent switch mutes the instrument
   ctx.addEventListener("statechange", () => { if (ctx.state === "running") ask(false); else if (!document.hidden) setTimeout(wake, 300); });
 }
-const ask = on => { if (!prompt) { if (!on) return; prompt = document.createElement("button"); prompt.className = "tapsound"; prompt.textContent = "Tap to turn the sound back on"; document.body.append(prompt); } prompt.hidden = !on; };
+const ask = on => { if (!prompt) { if (!on) return; prompt = document.createElement("button"); prompt.className = "tapsound"; prompt.textContent = "Tap to turn the sound on"; document.body.append(prompt); } prompt.hidden = !on; };
 /** Tries to get the sound going again, and asks for a tap if the browser insists on one. */
 async function wake() {
   const c = sounds; if (!c || c.state === "closed" || document.hidden) return;
