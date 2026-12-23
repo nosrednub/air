@@ -250,7 +250,7 @@ function draw(t) {
 
   for (const h of all) drawHand(g, h, W, H, { color: h === lead ? rgb : T.blueRGB, dots: [], pinchRing: true });
   const pts = [...all.map(h => h.aim), ...(pointer.hover ? [pointer] : [])];
-  if (session.live() && !guide.busy()) meters(g, W, H);
+  if (session.live() && !guide.busy() && !guide.active()) meters(g, W, H);
   if (rec) { const s = ((t - rec.from) / 1000).toFixed(1), x = W / 2, y = H * .945; g.font = `600 ${Math.round(16 * zoom)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(20,14,16,.9)"; g.beginPath(); g.roundRect(x - 110 * zoom, y - 17 * zoom, 220 * zoom, 34 * zoom, 17 * zoom); g.fill(); g.fillStyle = `rgba(${T.dangerRGB},${.6 + .4 * Math.sin(t / 160)})`; g.beginPath(); g.arc(x - 88 * zoom, y, 7 * zoom, 0, 7); g.fill(); g.fillStyle = T.ink; g.fillText(`Recording ${s} s`, x + 8 * zoom, y); }
   if (bar().length) drawBar(g, bar(), pts, W, H);
   if (menu) drawMenu(g, tiles(), pts, W, H, { title: menu === "scale" ? "Pinch a scale" : "Pinch an instrument", titleY: .165, current: menu === "scale" ? S.scale : instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .0165, 12, 28))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });

@@ -70,7 +70,7 @@ export function drawMenu(g, tiles, aims, W, H, { title, titleY = .15, current, d
 /** Status line + the toast shown inside the view in full screen. */
 export function makeStatus(el) {
   const s = { toast: null };
-  s.set = (msg, kind = "") => { el.textContent = msg; el.className = kind; s.toast = { msg, kind, t: performance.now() }; };
+  s.set = (msg, kind = "") => { el.textContent = msg; el.className = `sr ${kind}`; s.toast = { msg, kind, t: performance.now() }; };
   return s;
 }
 export function drawToast(g, toast, W, H) {
