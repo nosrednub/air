@@ -1,253 +1,245 @@
-// Shared hand tracking for the "Play the …" pages.
-// One place for: loading MediaPipe, opening the camera, running the tracker on every camera frame,
-// per-hand state (mirrored landmarks, strum/hit paths that survive tracking dropouts, the
-// open → pinch → hold-still grab gesture), and drawing the hands. Improve tracking here and every page gets it.
+// Shared hand tracking for the "Play the …" pages: the camera, the tracker, and per-hand state
+// (identity, speed, openness, pinch). Improve tracking here and every page gets it.
+//
+// Units: positions are fractions of the view (0..1, already mirrored). Distances and speeds are in
+// view WIDTHS, with y corrected for the picture's shape, so 0.1 means the same length in any direction.
 
 import { T } from "./theme.js";
-export const MP_VERSION = "0.10.14";
-const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
-const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const SOURCES = {
+  bundle: `${MP}/vision_bundle.mjs`, wasm: `${MP}/wasm`,
+  model: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+};
 
 export const TUNE = {
-  PINCH_ON: 0.30, PINCH_OFF: 0.45,   // thumb–index gap ÷ hand size: closed below / open above
-  DWELL_MS: 220,                     // a grab is: open hand → pinch → hold still this long…
-  DWELL_MOVE: 0.02,                  // …within this distance (view widths)
-  CLOSE_FROM_OPEN_MS: 1000,          // the pinch must close from an open hand this recently
-  CLOSE_WINDOW_MS: 900,              // and the hold must finish this soon after closing
-  NO_GRAB_AFTER_ACTION_MS: 600,      // a hand that just played something (pluck, hit) can't grab
-  QUICK_STILL: 0.01,                 // …and the pinch must stay within this (view widths)…
-  QUICK_STILL_MS: 90,                //    …for this long: aiming is still, even a slow strum drifts out
-  QUICK_FROM_OPEN_MS: 700,           // a quick (no-hold) pinch must come from an open hand this recently —
-                                     // fingers held in a pick grip while strumming never qualify
-  GRIP_SPEED: 0.5,                   // a closed hand moving faster than this (widths/s) is still playing
-  CLOSING_MS: 300,                   // playing pauses only this long while fingers close (a grab may be starting)
-  LOST_MS: 300,                      // hand unseen this long → released
-  BRIDGE_MS: 500,                    // a motion path survives a tracking dropout this long
-  PINCH_SMOOTH: 0.35, TIP_SMOOTH: 0.15,
+  // Thumb-to-index gap ÷ palm length (wrist → middle knuckle, about 9 cm). 0.34 ≈ 3 cm apart.
+  PINCH_ON: 0.34, PINCH_OFF: 0.50,
+  PINCH_FRAMES: 2,         // frames the fingers must be together (one blurry frame can fake a pinch)
+  LOST_MS: 280,            // hand unseen this long → gone; shorter gaps are bridged
+  MATCH_DIST: 0.32,        // a detection this close to where a hand should be is that hand
 };
 export const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const lerp = (p, q, k) => p ? { x: p.x * k + q.x * (1 - k), y: p.y * k + q.y * (1 - k) } : { x: q.x, y: q.y };
-const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * .5);
-
-// ---------- model ----------
-let landmarkerP = null;
-export function loadLandmarker() {
-  landmarkerP ||= (async () => {
-    const { HandLandmarker, FilesetResolver } = await import(`${MP_URL}/vision_bundle.mjs`);
-    const fileset = await FilesetResolver.forVisionTasks(`${MP_URL}/wasm`);
-    const opts = delegate => ({
-      baseOptions: { modelAssetPath: MODEL_URL, delegate }, runningMode: "VIDEO", numHands: 2,
-      minHandDetectionConfidence: .5, minHandPresenceConfidence: .4, minTrackingConfidence: .4,
-    });
-    try { return await HandLandmarker.createFromOptions(fileset, opts("GPU")); }
-    catch (e) { console.warn("GPU delegate failed, using CPU", e); return await HandLandmarker.createFromOptions(fileset, opts("CPU")); }
-  })().catch(e => { landmarkerP = null; throw new Error(`The hand-tracking model failed to load (${e?.message || e}). Check that cdn.jsdelivr.net and storage.googleapis.com are reachable.`); });
-  return landmarkerP;
-}
+export const mix = (a, b, k) => a + (b - a) * k;
 
 // ---------- camera ----------
 const WHY = {
-  NotAllowedError: "Camera permission was denied — by the site setting or by macOS. Click the camera icon in the address bar → Allow, and check System Settings → Privacy & Security → Camera.",
+  NotAllowedError: "Camera permission was denied. Click the camera icon in the address bar and choose Allow. On a Mac, also check System Settings → Privacy & Security → Camera.",
   NotFoundError: "No camera was found.",
-  NotReadableError: "The camera is busy — close other apps that use it (Teams, Zoom, Photo Booth) and try again.",
-  SecurityError: "The browser blocked the camera because this page isn't a secure context. Open it from http://localhost.",
-  OverconstrainedError: "The camera doesn't support the requested settings.",
+  NotReadableError: "The camera is busy. Close other apps that use it (Teams, Zoom, Photo Booth) and try again.",
+  SecurityError: "The browser blocked the camera because this page isn't secure. Open it over https.",
 };
-/** Opens the front camera into `video`. Resolves to the stream; rejects with a readable message. */
 export async function openCamera(video) {
-  if (!navigator.mediaDevices?.getUserMedia)
-    throw new Error("This browser/context has no camera API. Open the page from http://localhost in Chrome, Edge or Safari.");
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use a camera here. Try a current Chrome, Edge, Safari or Firefox, over https.");
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, audio: false });
-  } catch (e) {
-    const name = e?.name || "Error";
-    throw new Error(`Camera error (${name}): ${WHY[name] || e?.message || "Unknown error."}`);
-  }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+  } catch (e) { throw new Error(WHY[e?.name] || `Camera error (${e?.name || "unknown"}): ${e?.message || ""}`); }
   video.srcObject = stream;
   await video.play().catch(() => {});
-  await new Promise(r => video.readyState >= 1 ? r() : video.addEventListener("loadedmetadata", r, { once: true }));
+  if (video.readyState < 1) await new Promise(r => video.addEventListener("loadedmetadata", r, { once: true }));
   return stream;
 }
 export function closeCamera(stream, video) { stream?.getTracks().forEach(t => t.stop()); if (video) video.srcObject = null; }
-export const cameraFps = stream => Math.round(stream?.getVideoTracks()[0]?.getSettings().frameRate || 0);
+
+// ---------- detector: a worker when possible, the main thread otherwise ----------
+let detectorP = null;
+/** Loads the model once. Resolves to { where, detect(video, ts, meta), onresult }. Safe to call early to preload. */
+export function loadDetector() {
+  return detectorP ||= inWorker().catch(e => { console.warn("Tracking worker unavailable, using the main thread:", e.message); return onMain(); })
+    .catch(e => { detectorP = null; throw new Error(`The hand-tracking model didn't load (${e?.message || e}). Check your connection, or whether a VPN or ad blocker is stopping cdn.jsdelivr.net or storage.googleapis.com.`); });
+}
+function inWorker() {
+  return new Promise((ok, no) => {
+    if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") return no(new Error("not supported"));
+    const w = new Worker(new URL("./tracker-worker.js", import.meta.url));
+    const d = { where: "worker", onresult: null, detect(video, ts, meta) { createImageBitmap(video).then(bitmap => w.postMessage({ type: "frame", bitmap, ts, meta }, [bitmap])).catch(() => {}); } };
+    const timer = setTimeout(() => { w.terminate(); no(new Error("timed out")); }, 25000);
+    w.onerror = e => { clearTimeout(timer); w.terminate(); no(new Error(e.message || "worker error")); };
+    w.onmessage = ({ data }) => {
+      if (data.type === "ready") { clearTimeout(timer); d.delegate = data.delegate; ok(d); }
+      else if (data.type === "failed") { clearTimeout(timer); w.terminate(); no(new Error(data.message)); }
+      else if (data.type === "result") d.onresult?.(data, data.meta, data.ms);
+      else if (data.type === "error") console.warn("tracker:", data.message);
+    };
+    w.postMessage({ type: "init", ...SOURCES });
+  });
+}
+async function onMain() {
+  const { HandLandmarker, FilesetResolver } = await import(SOURCES.bundle);
+  const files = await FilesetResolver.forVisionTasks(SOURCES.wasm);
+  const make = delegate => HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: SOURCES.model, delegate }, runningMode: "VIDEO", numHands: 2,
+    minHandDetectionConfidence: .5, minHandPresenceConfidence: .4, minTrackingConfidence: .4,
+  });
+  const lm = await make("GPU").catch(() => make("CPU"));
+  return { where: "main", onresult: null, detect(video, ts, meta) { const t0 = performance.now(), r = lm.detectForVideo(video, ts); this.onresult?.(r, meta, performance.now() - t0); } };
+}
 
 /**
- * Runs the tracker exactly once per new camera frame.
- * A live camera's video.currentTime keeps ticking between frames, so it can't tell frames apart — using it
- * made the same frame get processed 2–3 times, and those repeats look like the hand briefly standing still
- * (which wrecks speed-based gestures like drum strokes). Instead:
- *  - requestVideoFrameCallback (Chrome, Edge, Safari) fires once per new frame, with a frame counter;
- *  - an animation-frame backup takes over only if that stalls, keyed on the decoded-frame count.
- * Returns { stop(), stats: { fps } }.
+ * Feeds every new camera frame to the detector, once. Calls onResult(result, t) where t is when the camera
+ * captured the frame (ms, performance.now clock): speeds computed from it are immune to processing hiccups.
+ * stats: fps, detect (ms per detection), age (ms from capture to result).
  */
-export function runTracker(video, landmarker, onResult) {
-  let running = true, lastKey = null, lastTs = 0, count = 0, t0 = performance.now(), lastVFC = -1e9;
-  const stats = { fps: 0 };
-  const process = key => {
-    if (video.readyState < 2 || key === lastKey) return;
+export function runTracker(video, detector, onResult) {
+  let on = true, lastKey = null, lastTs = 0, lastT = 0, lastVFC = -1e9, n = 0, t0 = performance.now();
+  const stats = { fps: 0, detect: 0, age: 60 };
+  const feed = (key, captured) => {
+    if (!on || video.readyState < 2 || key === lastKey) return;
     lastKey = key;
-    const now = performance.now(), ts = Math.max(now, lastTs + 1);     // timestamps must strictly increase
-    lastTs = ts;
-    try { onResult(landmarker.detectForVideo(video, ts), now); } catch (e) { console.error(e); }
-    count++;
-    if (now - t0 >= 1000) { stats.fps = Math.round(count * 1000 / (now - t0)); count = 0; t0 = now; }
+    const now = performance.now(), ts = Math.max(now, lastTs + 1); lastTs = ts;
+    const real = captured && now - captured >= 0 && now - captured < 250;
+    detector.detect(video, ts, { t: real ? captured : now, real });
   };
-  const hasVFC = typeof video.requestVideoFrameCallback === "function";
-  const onVideoFrame = (_, meta) => {
-    if (!running) return;
-    lastVFC = performance.now();
-    process("f" + (meta?.presentedFrames ?? meta?.mediaTime ?? lastVFC));
-    video.requestVideoFrameCallback(onVideoFrame);
+  detector.onresult = (res, meta, ms) => {
+    if (!on) return;
+    const now = performance.now(), t = Math.max(meta.t, lastT + 1); lastT = t;
+    stats.detect = mix(stats.detect || ms, ms, .1);
+    stats.age = mix(stats.age, now - meta.t + (meta.real ? 0 : 25), .1);
+    n++; if (now - t0 >= 1000) { stats.fps = Math.round(n * 1000 / (now - t0)); n = 0; t0 = now; }
+    try { onResult(res, t); } catch (e) { console.error(e); }
   };
-  const decoded = () => video.getVideoPlaybackQuality?.().totalVideoFrames || video.webkitDecodedFrameCount || 0;
-  const onAnimFrame = () => {
-    if (!running) return;
-    if (performance.now() - lastVFC > 150) {             // video-frame callbacks stalled (or unsupported)
-      const n = decoded();
-      process(n ? "d" + n : "t" + video.currentTime);
-    }
-    requestAnimationFrame(onAnimFrame);
+  const vfc = typeof video.requestVideoFrameCallback === "function";
+  const onFrame = (_, m) => { if (!on) return; lastVFC = performance.now(); feed("f" + (m.presentedFrames ?? m.mediaTime), m.captureTime); video.requestVideoFrameCallback(onFrame); };
+  const backup = () => {                 // only if frame callbacks are missing or stall
+    if (!on) return;
+    if (performance.now() - lastVFC > 200) { const c = video.getVideoPlaybackQuality?.().totalVideoFrames; feed(c ? "d" + c : "t" + video.currentTime); }
+    requestAnimationFrame(backup);
   };
-  if (hasVFC) video.requestVideoFrameCallback(onVideoFrame);
-  requestAnimationFrame(onAnimFrame);
-  return { stop() { running = false; }, stats };
+  if (vfc) video.requestVideoFrameCallback(onFrame);
+  requestAnimationFrame(backup);
+  return { stats, stop() { on = false; detector.onresult = null; } };
+}
+
+// ---------- smoothing ----------
+/** One Euro filter for a point: steady when the hand is still, almost no lag when it moves fast. */
+export class PointFilter {
+  constructor(minCutoff = 1.8, beta = 22) { this.min = minCutoff; this.beta = beta; this.p = null; }
+  reset() { this.p = null; }
+  next(x, y, t) {
+    if (!this.p || t - this.t > 250) { this.p = { x, y }; this.v = 0; this.t = t; return { ...this.p }; }
+    const dt = Math.max(1, t - this.t) / 1000; this.t = t;
+    const k = fc => 1 / (1 + 1 / (2 * Math.PI * fc * dt));
+    this.v = mix(this.v, Math.hypot(x - this.p.x, y - this.p.y) / dt, k(2.5));
+    const a = k(this.min + this.beta * this.v);
+    this.p = { x: mix(this.p.x, x, a), y: mix(this.p.y, y, a) };
+    return { ...this.p };
+  }
 }
 
 // ---------- hands ----------
 /**
- * Per-hand state shared by the instrument pages. Each hand `h` has:
- *  pts (21 mirrored landmarks), pr (pinch ratio), size (smoothed hand size in view widths), pinch (smoothed pinch point), tip (smoothed index tip),
- *  cur / prev (raw positions of the playing fingertips this frame and the frame before, bridged across
- *  short tracking dropouts), curT / prevT, speed, pinched, grab (owned by the page), dwell (hold progress),
- *  lastActionT (set by the page when the hand plays something; blocks grabs briefly).
- * The page supplies callbacks: onPinchStart / onPinchMove / onPinchEnd (a deliberate grab), onMotion
- * (every frame a hand isn't grabbing — strum / hit detection lives there), onRelease (hand lost).
+ * Keeps up to two hands. Each hand h has:
+ *   pts      21 mirrored landmarks          palm      palm centre          size   palm length
+ *   tip      index fingertip, raw           stick     end of the index + middle fingers, raw
+ *   aim      smoothed pinch point           open      0 fist … 1 spread open
+ *   vel      { x, y } of the tip (widths/s) stickVel  same for the stick   t, dt  capture time, seconds since last frame
+ *   gap      thumb–index gap ÷ palm         pinched   true while pinching
+ * Callbacks: onMove(h) every tracked frame; onPinch(h), onDrag(h), onDrop(h); onLost(h).
  */
 export class Hands {
-  constructor(stage, opts = {}) {
-    this.stage = stage;
-    // quickPinch(h, now, point): let this pinch start without the hold-still wait. Return "target" when the
-    // fingers are on something you aim at (a string end, a button) — then the hand must also be nearly still —
-    // or "pair" when both hands are pinching together (deliberate, and free to move). `point` is where the
-    // fingers are pinching right now. Return false for the normal hold.
-    this.o = { tips: [8, 12], holdPathWhileClosing: true, isPaused: () => false, quickPinch: () => false,
-      onPinchStart() {}, onPinchMove() {}, onPinchEnd() {}, onMotion() {}, onRelease() {}, ...opts };
-    this.all = {};
-    this.ghosts = {};
+  constructor(stage, cb = {}) {
+    this.stage = stage; this.all = {}; this.next = 1;
+    this.cb = { onMove() {}, onPinch() {}, onDrag() {}, onDrop() {}, onLost() {}, ...cb };
   }
-  ar() { return this.stage.clientHeight / this.stage.clientWidth; }      // distances are in view widths
-  dU(p, q) { return Math.hypot(p.x - q.x, (p.y - q.y) * this.ar()); }
+  ar() { return this.stage.clientHeight / this.stage.clientWidth || .5625; }
+  dist(p, q) { return Math.hypot(p.x - q.x, (p.y - q.y) * this.ar()); }
   list() { return Object.values(this.all); }
-  tracked() { return this.list().filter(h => h.id !== "mouse"); }
 
-  /** Feed one HandLandmarker result. */
-  onResult(res, now) {
-    const labels = res.handedness || res.handednesses || [], seen = new Set();
+  /** One detector result. Hands are followed by position, not by the model's Left/Right label, which flips when hands cross or blur. */
+  onResult(res, t) {
+    const r = this.ar(), found = [];
     (res.landmarks || []).forEach((lm, i) => {
-      let id = labels[i]?.[0]?.categoryName || "hand" + i;
-      if (seen.has(id)) id += "2";
-      seen.add(id); this.update(id, lm, now);
+      const pts = lm.map(p => ({ x: 1 - p.x, y: p.y, z: p.z }));
+      const palm = { x: (pts[0].x + pts[5].x + pts[9].x + pts[17].x) / 4, y: (pts[0].y + pts[5].y + pts[9].y + pts[17].y) / 4 };
+      const size = Math.max(.02, this.dist(pts[0], pts[9]), this.dist(pts[5], pts[17]) * 1.15);   // second term: palm seen edge-on lengthwise
+      if (found.some(f => this.dist(f.palm, palm) < Math.max(f.size, size) * .5)) return;            // same hand reported twice
+      found.push({ pts, palm, size, world: res.worldLandmarks?.[i] });
     });
-    this.prune(now, seen);
+    // pair each detection with the nearest hand, looking where that hand was heading
+    const pairs = [];
+    for (const h of this.list()) {
+      const dt = Math.min(.12, (t - h.t) / 1000), at = { x: h.palm.x + h.palmVel.x * dt, y: h.palm.y + h.palmVel.y * dt / r };
+      found.forEach((f, i) => pairs.push({ h, i, d: this.dist(at, f.palm) }));
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    const usedH = new Set(), usedF = new Set();
+    for (const { h, i, d } of pairs) {
+      if (d > TUNE.MATCH_DIST || usedH.has(h) || usedF.has(i)) continue;
+      usedH.add(h); usedF.add(i); this.follow(h, found[i], t);
+    }
+    found.forEach((f, i) => { if (!usedF.has(i)) this.add(f, t); });
+    this.prune(t);
   }
-  prune(now, seen = new Set()) {
-    for (const id of Object.keys(this.all))
-      if (id !== "mouse" && !seen.has(id) && now - this.all[id].seen > TUNE.LOST_MS) this.release(id);
+  add(f, t) {
+    const h = { id: "h" + this.next++, t, dt: 0, palmVel: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, stickVel: { x: 0, y: 0 }, speed: 0, closed: 0, pinched: false, filter: new PointFilter(), fresh: true };
+    this.all[h.id] = h; this.measure(h, f, t);
+    this.cb.onMove(h); h.fresh = false;
   }
-  release(id) {
-    const h = this.all[id]; if (!h) return;
-    if (h.cur) this.ghosts[id] = { pts: h.cur, t: h.curT };
-    this.o.onRelease(h);
-    delete this.all[id];
+  follow(h, f, t) {
+    const prev = { tip: h.tip, stick: h.stick, palm: h.palm }, r = this.ar();
+    h.dt = Math.max(.004, (t - h.t) / 1000); h.prev = prev;
+    this.measure(h, f, t);
+    const v = (a, b) => ({ x: (b.x - a.x) / h.dt, y: (b.y - a.y) * r / h.dt });
+    h.lastVel = h.vel; h.lastStickVel = h.stickVel;
+    h.vel = v(prev.tip, h.tip); h.stickVel = v(prev.stick, h.stick); h.palmVel = v(prev.palm, h.palm);
+    h.speed = Math.hypot(h.vel.x, h.vel.y);
+    this.pinchState(h);
+    this.cb.onMove(h);
   }
-
-  update(id, lm, now) {
-    const o = this.o, T = TUNE;
-    const pts = lm.map(p => ({ x: 1 - p.x, y: p.y, z: p.z }));            // mirror to match the mirrored video
-    const pr = d3(pts[4], pts[8]) / (d3(pts[0], pts[9]) || 1e-3);
-    const h = this.all[id] || (this.all[id] = { id, pinched: false, grab: null });
-    const fresh = !h.seen || now - h.seen > T.LOST_MS;
-    const pinchPt = { x: (pts[4].x + pts[8].x) / 2, y: (pts[4].y + pts[8].y) / 2 };
-    const cur = o.tips.map(i => ({ x: pts[i].x, y: pts[i].y }));          // raw: fast motion isn't rounded off
-    // previous positions: last frame, or this hand's ghost if it just blinked out (motion blur)
-    const g = this.ghosts[id];
-    if (h.cur) { h.prev = h.cur; h.prevT = h.curT; }
-    else if (g && now - g.t < T.BRIDGE_MS) { h.prev = g.pts; h.prevT = g.t; }
-    else h.prev = null;
-    delete this.ghosts[id];
-    h.speed = h.prev ? this.dU(h.prev[0], cur[0]) / (Math.max(1, now - h.prevT) / 1000) : 0;
-    h.cur = cur; h.curT = now;
-    const nextPinch = fresh ? pinchPt : lerp(h.pinch, pinchPt, T.PINCH_SMOOTH);
-    h.tip = fresh ? { ...pts[8] } : lerp(h.tip, pts[8], T.TIP_SMOOTH);
-    h.pts = pts; h.pr = pr; h.seen = now;
-    // hand size in the image (wrist → middle knuckle, view widths): lets pages judge motion the same
-    // whether the hand is near the camera or far from it
-    const size = this.dU(pts[0], pts[9]);
-    h.size = fresh || !h.size ? size : h.size * .8 + size * .2;
-    h.closedFrames = pr < T.PINCH_ON ? (h.closedFrames || 0) + 1 : 0;
-
-    // grab gesture: open → close (from an open hand, recently) → hold still → pinched.
-    // A hand that has just come into view counts as freshly opened, so one that arrives already pinching works.
-    const was = h.pinched;
-    if (fresh) { h.openT = now; h.closeT = null; h.dwell = null; }
-    if (pr > T.PINCH_OFF) { h.openT = now; h.closeT = null; h.dwell = null; }
-    const calm = now - (h.lastActionT ?? -1e9) > T.NO_GRAB_AFTER_ACTION_MS;
-    const fromOpen = now - (h.openT ?? -1e9) < T.QUICK_FROM_OPEN_MS;
-    // tight, short stillness check for target grabs (time-based, so it's the same at 30 or 60 fps)
-    if (pr < T.PINCH_ON && !was) {
-      if (!h.still || this.dU(pinchPt, h.still.at) > T.QUICK_STILL) h.still = { t: now, at: pinchPt };
-    } else h.still = null;
-    const quick = !was && pr < T.PINCH_ON && h.closedFrames >= 2 && calm && fromOpen && o.quickPinch(h, now, pinchPt);
-    if (quick && (quick === "pair" || now - h.still.t >= T.QUICK_STILL_MS)) {
-      h.pinched = true; h.dwell = null;                    // quick pinch: no hold needed
-    } else if (!was) {
-      if (pr < T.PINCH_ON) {
-        if (h.closeT == null && h.openT != null && now - h.openT < T.CLOSE_FROM_OPEN_MS) h.closeT = now;
-        if (h.closeT != null && now - h.closeT < T.CLOSE_WINDOW_MS) {
-          // hold-still check on the raw pinch point (the smoothed one drifts while the fingers close)
-          if (!h.dwell || this.dU(pinchPt, h.dwell.at) > T.DWELL_MOVE) h.dwell = { t: now, at: pinchPt };
-          if (now - h.dwell.t >= T.DWELL_MS && calm) { h.pinched = true; h.dwell = null; }
-        } else h.dwell = null;
-      } else h.dwell = null;
-    } else if (pr > T.PINCH_OFF) h.pinched = false;
-
-    // On the release frame keep the pinch where it was held: opening the fingers moves the thumb–index
-    // midpoint, which would otherwise shift whatever is being dropped.
-    const releasing = was && !h.pinched;
-    if (!releasing) h.pinch = nextPinch;
-    h.pinchRaw = pinchPt;
-    if (h.pinched && !was) { h.pinch = pinchPt; o.onPinchStart(h, now); }   // grab exactly where the fingers met
-    if (releasing) { o.onPinchEnd(h, now); h.pinch = nextPinch; }
-    if (h.pinched) { o.onPinchMove(h, now); return; }
-    if (o.isPaused()) return;
-    // fingers closing slowly: maybe a grab starting — pause playing, but only for the closing moment itself,
-    // so a slow strum with a pick grip (thumb on finger) still plays
-    const closing = pr <= T.PINCH_ON && h.speed <= T.GRIP_SPEED && h.closeT != null && now - h.closeT < T.CLOSING_MS;
-    if (closing && o.holdPathWhileClosing) { h.cur = h.prev; h.curT = h.prevT; return; }   // keep the path's start; blur won't break it
-    o.onMotion(h, now, closing);
+  measure(h, { pts, palm, size, world }, t) {
+    h.pts = pts; h.palm = palm; h.t = t;
+    h.size = h.size ? mix(h.size, size, .25) : size;
+    h.tip = { x: pts[8].x, y: pts[8].y };
+    const st = [7, 8, 11, 12];             // four neighbouring points average out most of the tracker's jitter
+    h.stick = { x: st.reduce((s, i) => s + pts[i].x, 0) / 4, y: st.reduce((s, i) => s + pts[i].y, 0) / 4 };
+    // Gap between thumb and index. The flat image makes them look together whenever they line up with the
+    // camera, so also ask the 3-D estimate, and believe whichever says they're further apart.
+    const flat = this.dist(pts[4], pts[8]) / size;
+    const w = world && Math.hypot(world[4].x - world[8].x, world[4].y - world[8].y, world[4].z - world[8].z) / (Math.hypot(world[0].x - world[9].x, world[0].y - world[9].y, world[0].z - world[9].z) || 1);
+    h.gap = w ? Math.max(flat, w * .9) : flat;
+    // openness: how far the four fingertips reach from the wrist, in palm lengths (fist ≈ 1.0, open ≈ 1.9)
+    const reach = [8, 12, 16, 20].reduce((s, i) => s + this.dist(pts[i], pts[0]), 0) / 4 / size;
+    h.open = clamp((reach - 1.05) / .5, 0, 1);
+    h.aim = h.filter.next((pts[4].x + pts[8].x) / 2, (pts[4].y + pts[8].y) / 2, t);
   }
+  pinchState(h) {
+    if (!h.pinched) {
+      h.closed = h.gap < TUNE.PINCH_ON ? h.closed + 1 : 0;
+      if (h.closed >= TUNE.PINCH_FRAMES) { h.pinched = true; h.grabAt = { ...h.aim }; this.cb.onPinch(h); }
+    } else if (h.gap > TUNE.PINCH_OFF) {
+      h.pinched = false; h.closed = 0; h.aim = h.held || h.aim;    // drop where it was held: opening the fingers shifts the midpoint
+      this.cb.onDrop(h); h.held = null;
+    } else { h.held = { ...h.aim }; this.cb.onDrag(h); }
+  }
+  prune(t) { for (const h of this.list()) if (t - h.t > TUNE.LOST_MS) { this.cb.onLost(h); delete this.all[h.id]; } }
+  clear() { for (const h of this.list()) { this.cb.onLost(h); delete this.all[h.id]; } }
 }
 
-/** Skeleton, pinch indicator, hold-to-grab ring and the playing fingertips. */
-export function drawHands(g, hands, W, H, { tips = [8, 12] } = {}) {
-  for (const h of hands) {
-    if (h.id === "mouse" || !h.pts) continue;
-    const P = h.pts.map(p => ({ x: p.x * W, y: p.y * H }));
-    g.strokeStyle = `rgba(${T.inkRGB},.26)`; g.lineWidth = 1.5;
-    for (const [a, b] of BONES) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
-    const px = h.pinch.x * W, py = h.pinch.y * H;
-    if (h.pinched) {
-      g.beginPath(); g.arc(px, py, 8, 0, Math.PI * 2); g.fillStyle = h.grab?.type === "free" ? T.rose : T.accent; g.fill();
-      continue;
-    }
-    g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.strokeStyle = `rgba(${T.roseRGB},.5)`; g.lineWidth = 1.5; g.stroke();
-    if (h.dwell && performance.now() - h.dwell.t > 100) {      // only for the longer hold, not quick target grabs
-      const k = clamp((performance.now() - h.dwell.t) / TUNE.DWELL_MS, 0, 1);
-      g.beginPath(); g.arc(px, py, 13, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.strokeStyle = T.accent; g.lineWidth = 2.5; g.stroke();
-    }
-    const ready = h.pr > TUNE.PINCH_ON;
-    for (const i of tips) { g.beginPath(); g.arc(P[i].x, P[i].y, ready ? 5 : 4, 0, Math.PI * 2); g.fillStyle = ready ? `rgba(${T.blueRGB},.9)` : `rgba(${T.blueRGB},.4)`; g.fill(); }
+// ---------- drawing ----------
+/** The hand as a soft ribbon skeleton. style: { color: "r,g,b", dot: landmark index or point to highlight } */
+export function drawHand(g, h, W, H, { color = T.inkRGB, dots = [8], pinchRing = false } = {}) {
+  const P = h.pts, k = clamp(h.size * W / 90, .6, 2);
+  g.lineCap = g.lineJoin = "round";
+  for (const [w, a] of [[7 * k, .07], [2 * k, .38]]) {
+    g.strokeStyle = `rgba(${color},${a})`; g.lineWidth = w; g.beginPath();
+    for (const [a1, b1] of BONES) { g.moveTo(P[a1].x * W, P[a1].y * H); g.lineTo(P[b1].x * W, P[b1].y * H); }
+    g.stroke();
   }
+  for (const i of dots) {
+    const p = typeof i === "number" ? P[i] : i, x = p.x * W, y = p.y * H;
+    glow(g, x, y, 20 * k, color, .5); g.beginPath(); g.arc(x, y, 4.2 * k, 0, 7); g.fillStyle = `rgba(${color},1)`; g.fill();
+  }
+  if (pinchRing) {                       // shrinks as the fingers close, fills when they hold
+    const x = h.aim.x * W, y = h.aim.y * H, c = clamp((h.gap - TUNE.PINCH_ON) / .6, 0, 1);
+    g.beginPath(); g.arc(x, y, h.pinched ? 8 : 9 + 14 * c, 0, 7);
+    if (h.pinched) { g.fillStyle = T.accent; g.fill(); } else { g.strokeStyle = `rgba(${T.accentRGB},${.85 - .5 * c})`; g.lineWidth = 2; g.stroke(); }
+  }
+}
+/** A cheap soft light (canvas shadowBlur is far slower). */
+export function glow(g, x, y, r, rgb, a) {
+  const s = g.createRadialGradient(x, y, 0, x, y, r);
+  s.addColorStop(0, `rgba(${rgb},${a})`); s.addColorStop(.4, `rgba(${rgb},${a * .35})`); s.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = s; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
 }

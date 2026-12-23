@@ -3,22 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play the Drums — Hand Tracking</title>
+<title>Play the Drums · Air Instruments</title>
+<meta name="description" content="Play a drum kit in the air with your hands and a webcam.">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
-  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html" class="on">PLAY THE DRUMS</a></nav>
+  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html" class="on" aria-current="page">PLAY THE DRUMS</a></nav>
   <header>
     <div>
       <h1>Play the drums.</h1>
-      <p class="sub">Bring a fingertip down onto a pad to hit it — harder hits are louder. Cymbals ring from any direction.
-        Pinch and hold a pad to move it; pinch its edge handle to resize it (bigger = lower).</p>
+      <p class="sub">Hold a hand over a drum and flick down, as if tapping a table. The drum you're aiming at lights up. Harder is louder.</p>
     </div>
     <div class="row">
-      <button id="startBtn" class="btn primary">Start camera + audio</button>
+      <button id="startBtn" class="btn primary">Start camera</button>
       <button id="stopBtn" class="btn" hidden>Stop camera</button>
-      <button id="fsBtn" class="btn" title="Full screen (F)">⛶ Full screen</button>
+      <button id="modeBtn" class="btn" title="E">Edit kit</button>
+      <button id="fsBtn" class="btn" title="F">Full screen</button>
     </div>
   </header>
 
@@ -28,554 +29,242 @@
         <div class="stage" id="stage">
           <video id="video" playsinline muted></video>
           <canvas id="overlay"></canvas>
+          <div class="placeholder low" id="placeholder"><span>Start the camera, click a drum, or use the keys.</span></div>
         </div>
       </div>
-      <div id="status">Ready. Click a pad or press Q W E R T Y U I O to play without the camera.</div>
-      <details>
-        <summary>Camera won't turn on?</summary>
-        <div class="help">
-          <p><b>1. Open it from localhost, not a file.</b> Use the <span class="mono">http://localhost</span> address this page was served from.</p>
-          <p><b>2. Allow the site.</b> Click the camera / lock icon in the address bar, set Camera to Allow, then reload.</p>
-          <p><b>3. Allow the browser in macOS.</b> System Settings → Privacy &amp; Security → Camera → turn on your browser, then quit and reopen it.</p>
-          <p><b>4. Close other apps</b> using the camera (Teams, Zoom, Photo Booth).</p>
-        </div>
-      </details>
+      <div id="status" role="status">Ready.</div>
     </div>
 
     <div class="card">
-      <h2>Gestures</h2>
+      <h2>How to play</h2>
       <ul class="gest">
-        <li><b>Hit</b> — bring an index or middle fingertip down into a pad</li>
-        <li><b>Cymbals</b> — hit or swipe from any direction</li>
-        <li><b>Move a pad</b> — pinch and <i>hold still</i> on it (a ring fills), then drag</li>
-        <li><b>Resize / retune</b> — pinch-hold the small handle on a pad's right edge</li>
-        <li><b>Remove</b> — drag a pad into the 🗑 corner (Undo brings it back)</li>
-        <li><b>Buttons in the view</b> — pinch-hold them: ◀ ▶ kits, Undo, Reset kit, Full screen</li>
-        <li class="help">Keys: Q W E R T Y U I O play pads · F full screen · ⌘Z / Ctrl+Z undo. Mouse: click a pad to hit, drag to move, drag the edge handle to resize.</li>
+        <li><b>Hit</b> Flick down from the wrist. You don't have to touch the drum, only aim at it.</li>
+        <li><b>Loudness</b> Follows how fast you flick.</li>
+        <li><b>Keys</b> U I O P for the back row, J K L ; for the front. Space is the kick.</li>
+        <li><b>Edit kit</b> Pinch a drum to move it. Pinch its rim dot to resize it: bigger is lower.</li>
       </ul>
-      <div class="row">
-        <button id="undoBtn" class="btn">Undo</button>
-        <button id="resetBtn" class="btn">Reset kit</button>
-      </div>
-      <label for="vol">Volume: <span id="volV" class="mono"></span></label>
-      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.85">
-      <label for="verb">Room: <span id="verbV" class="mono"></span></label>
-      <input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.15">
-      <h2 style="margin-top:18px">Kits</h2>
+      <h2>Play along</h2>
+      <div class="row" id="grooves"></div>
+      <label for="bpm">Tempo <span id="bpmV" class="mono"></span></label><input id="bpm" type="range" min="60" max="160" step="1" value="96">
+      <h2 class="gap">Kits</h2>
       <div class="row" id="kits"></div>
-      <h2 style="margin-top:18px">Pads</h2>
-      <div id="list" class="mono"></div>
+      <div class="row" style="margin-top:12px"><button id="undoBtn" class="btn preset">Undo</button><button id="resetBtn" class="btn preset">Reset kit</button></div>
+      <h2 class="gap">Sound</h2>
+      <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.85">
+      <label for="verb">Room</label><input id="verb" type="range" min="0" max="0.6" step="0.01" value="0.16">
+      <label for="sens">Hit sensitivity</label><input id="sens" type="range" min="0.6" max="1.8" step="0.05" value="1">
+      <h2 class="gap">Response</h2>
+      <div id="latency" class="help">Start the camera to measure.</div>
+      <details>
+        <summary>Help tune the tracking</summary>
+        <p class="help">Records 10 seconds of hand positions (numbers only, never video) to a file on your computer.</p>
+        <label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="8 snare hits">
+        <button id="recBtn" class="btn preset">Record 10 seconds</button>
+      </details>
     </div>
   </div>
 </div>
 
-<script>
-  // The pages load shared code from ./js, which browsers block for pages opened as files.
-  if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => {
-    const el = document.getElementById("status");
-    if (el) { el.className = "err"; el.textContent = "This page is open as a file, so it can't load its scripts or the camera. Open it from the local server instead: http://localhost:8765/" + location.pathname.split("/").pop(); }
-  });
-</script>
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.getElementById("status"); s.className = "err"; s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
 <script type="module">
-import { T } from "./js/theme.js";
-import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
-import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
-
-// ---------- tuning ----------
-// A hit is a downward stroke that lands: the fingertip moves down fast, then suddenly slows (the impact)
-// over a pad. Entering a pad from above fires immediately (no waiting for the slowdown). The hand doesn't
-// have to leave the pad between hits — a small lift re-arms it, so flicks and rolls work.
-const HIT_TIPS = [8, 12];   // index and middle fingertips are the sticks (whichever is moving down fastest)
-const STROKE_START = 0.3;   // downward speed (view widths / s) that counts as a stroke
-const IMPACT_FRAC = 0.45;   // the stroke lands when downward speed falls below this × its peak
-const MIN_DOWN = 0.15;      // entering a pad from above at least this fast is an immediate hit
-const MIN_SWIPE = 0.35;     // cymbals also ring when swiped into from any direction this fast
-const REARM_UP = 0.012;     // after a hit, the stick must lift this much (view widths) to hit again…
-const PAD_MARGIN = 1.15;    // a landing counts within this × the pad's size (fingertips land a bit short)
-const HANDLE_R = 0.03;      // grab radius of the resize handle
-const TRASH = { x: .92, y: .88 };
-const KEYS = "qwertyuio";
+import { T, hue, rgbOf } from "./js/theme.js";
+import { Hands, clamp, drawHand, glow } from "./js/hands.js";
+import { makeSession } from "./js/session.js";
+import { makeAudio } from "./js/audio.js";
+import { Stroke } from "./js/stroke.js";
+import { KITS, GROOVES, render } from "./js/drum-kit.js";
+import { BAR, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
-const st = makeStatus($("status")), status = st.set;
-const video = $("video"), canvas = $("overlay"), stage = $("stage"), stageWrap = $("stageWrap");
-const hands = new Hands(stage, {
-  tips: HIT_TIPS, holdPathWhileClosing: false, isPaused: () => menuOpen,
-  onPinchStart, onPinchMove, onPinchEnd, onRelease, onMotion,
-});
-const ar = () => hands.ar();
-const dU = (p, q) => hands.dU(p, q);
+const canvas = $("overlay"), stage = $("stage"), KIT_NAMES = Object.keys(KITS), GROOVE_NAMES = Object.keys(GROOVES);
+const KEYS = ["u", "i", "o", "p", "j", "k", "l", ";"];
+const FLAT = new Set(["crash", "ride", "hat", "openhat", "tambourine"]);
 
-// ---------- kits ----------
-// x, y: centre in view fractions; r: radius in view widths. Pads are drawn as ellipses (seen at an angle).
-const KITS = {
-  "Rock kit": [
-    { name: "Crash",     type: "crash", x: .18, y: .28, r: .10,  color: "#e2bb6b" },
-    { name: "Hi-hat",    type: "hatC",  x: .10, y: .58, r: .07,  color: "#f0a96b" },
-    { name: "Snare",     type: "snare", x: .30, y: .64, r: .085, color: "#ece6d8" },
-    { name: "Tom 1",     type: "tom",   x: .42, y: .36, r: .07,  color: "#79d0d8", base: 210 },
-    { name: "Tom 2",     type: "tom",   x: .58, y: .36, r: .075, color: "#7fb2e8", base: 165 },
-    { name: "Ride",      type: "ride",  x: .83, y: .28, r: .10,  color: "#d9a95e" },
-    { name: "Floor tom", type: "tom",   x: .71, y: .64, r: .095, color: "#ad9cf0", base: 110 },
-    { name: "Kick",      type: "kick",  x: .50, y: .83, r: .10,  color: "#e48fb0" },
-  ],
-  "808 machine": [
-    { name: "Kick",      type: "kick",  x: .25, y: .30, r: .075, color: "#e48fb0", boom: 1 },
-    { name: "Snare",     type: "snare", x: .50, y: .30, r: .075, color: "#ece6d8" },
-    { name: "Clap",      type: "clap",  x: .75, y: .30, r: .075, color: "#e8957a" },
-    { name: "Closed hat", type: "hatC", x: .25, y: .56, r: .075, color: "#f0a96b" },
-    { name: "Open hat",  type: "hatO",  x: .50, y: .56, r: .075, color: "#e2bb6b" },
-    { name: "Cowbell",   type: "cowbell", x: .75, y: .56, r: .075, color: "#6cc2b4" },
-    { name: "Low tom",   type: "tom",   x: .25, y: .82, r: .075, color: "#ad9cf0", base: 120 },
-    { name: "High tom",  type: "tom",   x: .50, y: .82, r: .075, color: "#79d0d8", base: 220 },
-    { name: "Rim",       type: "rim",   x: .75, y: .82, r: .075, color: "#b9b4c4" },
-  ],
-  "Hand percussion": [
-    { name: "Cowbell",    type: "cowbell", x: .18, y: .34, r: .055, color: "#6cc2b4" },
-    { name: "Woodblock",  type: "wood",  x: .38, y: .32, r: .05,  color: "#f0a96b" },
-    { name: "Tambourine", type: "tamb",  x: .60, y: .26, r: .075, color: "#e2bb6b" },
-    { name: "Shaker",     type: "shaker", x: .12, y: .70, r: .06, color: "#ece6d8" },
-    { name: "Conga low",  type: "conga", x: .32, y: .66, r: .10,  color: "#e8957a", base: 190 },
-    { name: "Conga high", type: "conga", x: .53, y: .68, r: .09,  color: "#e48fb0", base: 280 },
-    { name: "Bongo low",  type: "bongo", x: .70, y: .46, r: .065, color: "#7fb2e8", base: 380 },
-    { name: "Bongo high", type: "bongo", x: .84, y: .50, r: .058, color: "#79d0d8", base: 500 },
-  ],
-};
-const KIT_NAMES = Object.keys(KITS);
-const CYMBALS = new Set(["crash", "ride", "hatC", "hatO", "tamb"]);
-const ratioOf = pad => CYMBALS.has(pad.type) ? .38 : .6;     // ellipse height / width (cymbals look flatter)
+const hands = new Hands(stage, { onMove, onPinch, onDrag, onDrop, onLost });
+const session = makeSession({ page: "drums", hands, ensureAudio, tips: "Hold a hand over a drum and flick down to hit it." });
+const status = session.status, S = {};
 
-let pads = [], currentKit = null, nextId = 1;
-const snapshot = () => JSON.stringify({ kit: currentKit, pads: pads.map(({ hits, st, ...p }) => p) });
-function save() { localStorage.setItem("airDrums", snapshot()); }
-function applySnapshot(json) {
-  const o = JSON.parse(json || "null"); if (!o) return false;
-  currentKit = o.kit;
-  // colours always come from the kit definitions, so saved kits follow palette changes
-  pads = o.pads.map(p => ({ ...p, color: KITS[o.kit]?.find(d => d.name === p.name)?.color ?? p.color, hits: [], st: {} }));
-  nextId = Math.max(1, ...pads.map(p => p.id + 1));
+// ---------- kit ----------
+let pads = [], kit = KIT_NAMES[0], mode = "play", menuOpen = false;
+const snapshot = () => JSON.stringify({ kit, pads: pads.map(({ i, x, y, r }) => ({ i, x, y, r })) });
+const save = () => { try { localStorage.setItem("airDrums2", snapshot()); } catch {} };
+const build = (name, places) => { kit = name; pads = places.map(p => { const d = KITS[name][p.i]; return { ...d, ...p, r0: d.r, key: KEYS[p.i], rgb: rgbOf(d.color === 0 && d.voice.startsWith("snare") ? "#ece6d8" : hue(d.color)), hits: [] }; }); loadSounds(); };
+function apply(json) { const o = JSON.parse(json || "null"); if (!KITS[o?.kit] || !o.pads) return false; build(o.kit, o.pads.filter(p => KITS[o.kit][p.i])); return true; }
+const history = makeHistory({ snapshot, apply, save, status });
+function loadKit(name, quiet) { if (!quiet) history.checkpoint(); build(name, KITS[name].map((d, i) => ({ i, x: d.x, y: d.y, r: d.r }))); save(); if (!quiet) status(`${name} kit.`, "ok"); }
+const stepKit = d => loadKit(KIT_NAMES[(KIT_NAMES.indexOf(kit) + d + KIT_NAMES.length) % KIT_NAMES.length]);
+const squash = p => FLAT.has(p.voice) ? .42 : .56;                    // height ÷ width: cymbals look flatter
+const rim = p => ({ x: p.x + p.r, y: p.y });
+/** How far a point is from a pad, in pad radii (under 1 = on it). Height is judged loosely: strokes land high or low, rarely sideways. */
+const reach = (p, pad) => Math.hypot((p.x - pad.x) / pad.r, (p.y - pad.y) * hands.ar() / (pad.r * .95));
+/** The drum a point is aimed at: the nearest one, from anywhere near it. */
+function aimed(p) { let best = null, d = 2.1; for (const pad of pads) { const k = reach(p, pad); if (k < d) { d = k; best = pad; } } return best; }
+
+// ---------- sound ----------
+let A = null, building = null; const buffers = new Map(), ringing = new Map();
+function ensureAudio() {
+  building ||= (async () => { A = makeAudio({ volume: S.vol, room: S.room, roomSeconds: 1.1, roomDark: .6 }); loadSounds(); })().catch(e => { building = null; status(e.message, "err"); throw e; });
+  return building.then(async () => { if (A.ctx.state === "suspended") await A.ctx.resume(); return A.ctx; });
+}
+const keyOf = d => d.voice + (d.base || "");
+function sound(d) {                                    // rendered once, then reused
+  let b = buffers.get(keyOf(d)); if (b || !A) return b;
+  const data = render(A.ctx.sampleRate, d); b = A.ctx.createBuffer(1, data.length, A.ctx.sampleRate); b.copyToChannel(data, 0); buffers.set(keyOf(d), b); return b;
+}
+let loading = 0;
+function loadSounds() {                                // one per tick, so loading a kit never freezes the picture
+  if (!A) return; const run = ++loading, list = [...pads, ...grooveParts().map(([d]) => d)].filter(d => !buffers.has(keyOf(d)));
+  const next = () => { const d = list.shift(); if (!d || run !== loading) return; sound(d); setTimeout(next, 0); }; next();
+}
+function strike(d, power, when = 0, level = 1, pitch = 1) {
+  if (A?.ctx.state !== "running") return; const b = sound(d), t = Math.max(A.ctx.currentTime, when);
+  if (d.choke) { const old = ringing.get(d.choke); if (old) { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, .012); } }
+  const src = A.ctx.createBufferSource(), tone = A.ctx.createBiquadFilter(), g = A.ctx.createGain(), pan = A.ctx.createStereoPanner();
+  src.buffer = b; src.playbackRate.value = pitch * (1 + (Math.random() - .5) * .014);                       // no two hits quite alike
+  tone.type = "lowpass"; tone.frequency.value = 900 * Math.pow(22, Math.min(1, power * 1.15));                 // soft hits are duller, not just quieter
+  g.gain.setValueAtTime(level * (.12 + .88 * Math.pow(power, 1.5)), t); pan.pan.value = clamp(((d.x ?? .5) - .5) * 1.1, -.7, .7);
+  src.connect(tone); tone.connect(g); g.connect(pan); pan.connect(A.bus); src.start(t);
+  if (d.choke) ringing.set(d.choke, g);
+}
+let hitCount = 0;
+function hit(pad, power, at) {
+  hitCount++; strike(pad, power, 0, 1, Math.pow(pad.r0 / pad.r, .85));
+  pad.hits.push({ t: performance.now(), p: power, x: at?.x ?? pad.x, y: at?.y ?? pad.y }); if (pad.hits.length > 6) pad.hits.shift();
+}
+
+// ---------- groove: a backing beat to play along with ----------
+let groove = "Off", stepN = 0, nextAt = 0, ticker = null; const flashes = [];
+function grooveParts() {
+  const g = GROOVES[groove]; if (!g) return [];
+  const swap = kit === "Electro" ? { kick: "kick808", snare: "snare808" } : {};
+  return Object.entries(g.parts).map(([v, steps]) => [{ voice: swap[v] || v, choke: /hat/.test(v) ? 2 : 0 }, steps]);
+}
+async function setGroove(name) {
+  groove = name; document.querySelectorAll("#grooves .btn").forEach(b => b.classList.toggle("on", b.dataset.name === name));
+  clearInterval(ticker); ticker = null; if (name === "Off") return;
+  $("bpm").value = GROOVES[name].bpm; read(); await ensureAudio(); if (groove !== name) return; loadSounds();
+  stepN = 0; nextAt = A.ctx.currentTime + .15; clearInterval(ticker);
+  ticker = setInterval(() => {                         // schedule a little ahead on the audio clock: rock steady however busy the page is
+    const g = GROOVES[groove], len = 60 / S.bpm / 4; if (nextAt < A.ctx.currentTime - .2) nextAt = A.ctx.currentTime + .05;
+    while (g && nextAt < A.ctx.currentTime + .14) {
+      const i = stepN % 16, when = nextAt + (i % 2 ? g.swing * len : 0);
+      for (const [d, steps] of grooveParts()) if (steps[i]) { strike(d, steps[i], when, .55); const pad = pads.find(p => p.voice === d.voice); if (pad) flashes.push({ pad, at: performance.now() + (when - A.ctx.currentTime) * 1000, p: steps[i] }); }
+      nextAt += len; stepN++;
+    }
+  }, 30);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && ticker) setGroove("Off"); });
+
+// ---------- playing ----------
+function onMove(h) {
+  h.stroke ||= new Stroke();
+  if (h.fresh || mode !== "play" || menuOpen || h.grab) return;
+  const power = h.stroke.next(h.stickVel.x, h.stickVel.y, h.size, h.dt, h.t, S.sens); if (!power) return;
+  // where the stroke is heading: it sounds before it lands
+  const ahead = Math.min(.05, .4 * h.size / Math.max(.1, h.stickVel.y)), at = { x: h.stick.x + h.stickVel.x * ahead * .5, y: h.stick.y + Math.max(0, h.stickVel.y) * ahead / hands.ar() };
+  const pad = aimed(at); if (pad) hit(pad, power, at);
+}
+// ---------- editing ----------
+function target(p) {
+  let best = null, d = .055;
+  for (const pad of pads) { const k = hands.dist(p, rim(pad)); if (k < d) { d = k; best = { kind: "size", pad }; } }
+  if (best) return best;
+  let k = 1.05; for (const pad of pads) { const e = Math.hypot((p.x - pad.x) / pad.r, (p.y - pad.y) * hands.ar() / (pad.r * squash(pad))); if (e < k) { k = e; best = { kind: "move", pad }; } }
+  return best;
+}
+function take(h) { const t = target(h.aim); if (t) h.grab = { ...t, before: snapshot(), dx: t.pad.x - h.aim.x, dy: t.pad.y - h.aim.y, dr: t.pad.r - Math.abs(h.aim.x - t.pad.x) }; }
+function drag(h) { const g = h.grab; if (!g?.pad) return; if (g.kind === "move") { g.pad.x = clamp(h.aim.x + g.dx, .04, .96); g.pad.y = clamp(h.aim.y + g.dy, BAR + .05, .96); } else g.pad.r = clamp(Math.abs(h.aim.x - g.pad.x) + g.dr, .05, .17); }
+function drop(h) { const g = h.grab; h.grab = null; if (g?.pad) { if (snapshot() !== g.before) history.push(g.before); save(); if (g.kind === "size") hit(g.pad, .6); } }
+function onPinch(h) { if (press(h.aim)) h.grab = { kind: "ui" }; else if (mode === "edit") take(h); }
+function onDrag(h) { if (mode === "edit") drag(h); }
+function onDrop(h) { if (h.grab?.kind === "ui") h.grab = null; else drop(h); }
+function onLost(h) { drop(h); }
+
+const bar = () => layoutBar([
+  { id: "mode", label: mode === "play" ? "Edit kit" : "Done editing", w: .125, on: mode === "edit" }, { gap: .012 },
+  { id: "prev", label: "◀", w: .045 }, { id: "kits", label: kit, w: .16, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 },
+  { id: "groove", label: groove === "Off" ? "Beat: off" : `Beat: ${groove}`, w: .15, on: groove !== "Off" },
+], [fullscreenButton()]);
+const tiles = () => gridTiles(KIT_NAMES, 3, { x0: .06, x1: .94, y0: .32, y1: .76 });
+function press(p) {
+  if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadKit(t.name); return true; }
+  const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
+  ({ mode: () => setMode(), prev: () => stepKit(-1), next: () => stepKit(1), kits: () => { menuOpen = true; }, groove: () => setGroove(GROOVE_NAMES[(GROOVE_NAMES.indexOf(groove) + 1) % GROOVE_NAMES.length]), fs: session.fullscreen })[b.id]?.();
   return true;
 }
-const history = makeHistory({ snapshot, apply: applySnapshot, save, status });
-const undo = history.undo;
-function loadKit(name, withHistory = true) {
-  if (!KITS[name]) return;
-  if (withHistory && pads.length) history.checkpoint();
-  currentKit = name;
-  pads = KITS[name].map((p, i) => ({ ...p, id: nextId++, r0: p.r, key: KEYS[i] || "", hits: [], st: {} }));
-  save(); status(`${name}. Bring a fingertip down onto a pad to hit it.`, "ok");
-}
-function stepKit(d) { const i = KIT_NAMES.indexOf(currentKit); loadKit(KIT_NAMES[((i < 0 ? 0 : i) + d + KIT_NAMES.length) % KIT_NAMES.length]); }
-const pitchOf = pad => Math.pow(pad.r0 / pad.r, .9);           // bigger drum → lower pitch
-
-// inside the pad's ellipse (scaled)?
-function inPad(p, pad, scale = 1) {
-  const dx = (p.x - pad.x) / (pad.r * scale), dy = (p.y - pad.y) * ar() / (pad.r * scale * ratioOf(pad));
-  return dx * dx + dy * dy <= 1;
-}
-const handleOf = pad => ({ x: pad.x + pad.r, y: pad.y });
-const padUnder = (p, scale = 1) => p && [...pads].reverse().find(pad => inPad(p, pad, scale));
-
-// ---------- audio: synthesized kit ----------
-let A = null;
-function buildAudio() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) { status("Web Audio is not supported in this browser.", "err"); return null; }
-  const ctx = new AC({ latencyHint: "interactive" });
-  const bus = ctx.createGain();
-  const verb = ctx.createConvolver();
-  const len = Math.floor(ctx.sampleRate * 1.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4); }
-  verb.buffer = ir;
-  const wet = ctx.createGain(); wet.gain.value = +$("verb").value;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = .002;
-  const master = ctx.createGain(); master.gain.value = +$("vol").value;
-  bus.connect(comp); bus.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(master); master.connect(ctx.destination);
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-  return { ctx, bus, wet, master, noise };
-}
-async function ensureAudio() {
-  if (!A) A = buildAudio();
-  if (A && A.ctx.state === "suspended") await A.ctx.resume();
-  return A;
-}
-function readControls() {
-  $("volV").textContent = (+$("vol").value).toFixed(2); $("verbV").textContent = (+$("verb").value).toFixed(2);
-  if (A) { const t = A.ctx.currentTime; A.master.gain.setTargetAtTime(+$("vol").value, t, .03); A.wet.gain.setTargetAtTime(+$("verb").value, t, .03); }
-}
-["vol", "verb"].forEach(id => $(id).addEventListener("input", readControls));
-
-// small building blocks
-const G = (t, peak, attack, decay, dest) => {
-  const g = A.ctx.createGain(); g.gain.setValueAtTime(.0001, t);
-  g.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), t + attack);
-  g.gain.exponentialRampToValueAtTime(.0001, t + attack + decay);
-  g.connect(dest || A.bus); return g;
-};
-const OSC = (type, f, t, dur) => { const o = A.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur + .05); return o; };
-const NOISE = (t, dur) => { const s = A.ctx.createBufferSource(); s.buffer = A.noise; s.start(t, Math.random(), dur + .05); return s; };
-const FILT = (type, f, q = .7) => { const b = A.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
-function metal(t, v, p, decay, hp, bp, level = .3) {
-  // six detuned square waves — the classic analog cymbal/hat recipe
-  const g = G(t, level * v, .001, decay), h = FILT("highpass", hp), b = FILT("bandpass", bp, .6);
-  b.connect(h); h.connect(g);
-  for (const k of [2, 3, 4.16, 5.43, 6.79, 8.21]) OSC("square", 40 * k * p, t, decay + .05).connect(b);
-}
-const SOUNDS = {
-  kick(t, v, p, pad) {
-    const boom = pad.boom ? 1 : 0, o = OSC("sine", 150 * p, t, .9);
-    o.frequency.exponentialRampToValueAtTime(42 * p, t + .12 + boom * .05);
-    o.connect(G(t, 1.1 * v, .002, .45 + boom * .5));
-    const n = NOISE(t, .02), h = FILT("highpass", 3000); n.connect(h); h.connect(G(t, .3 * v, .001, .02));
-  },
-  snare(t, v, p) {
-    const n = NOISE(t, .25), h = FILT("highpass", 1400); n.connect(h); h.connect(G(t, .75 * v, .001, .18));
-    const o = OSC("triangle", 190 * p, t, .15); o.frequency.exponentialRampToValueAtTime(150 * p, t + .06); o.connect(G(t, .55 * v, .001, .11));
-  },
-  tom(t, v, p, pad) {
-    const f = (pad.base || 160) * p, o = OSC("sine", f * 1.5, t, .6);
-    o.frequency.exponentialRampToValueAtTime(f, t + .08); o.connect(G(t, .95 * v, .002, .42));
-    const n = NOISE(t, .04), l = FILT("lowpass", 2500); n.connect(l); l.connect(G(t, .15 * v, .001, .03));
-  },
-  hatC(t, v, p) { metal(t, v, p, .05, 7000, 10000, .35); },
-  hatO(t, v, p) { metal(t, v, p, .45, 7000, 10000, .3); },
-  crash(t, v, p) {
-    metal(t, v, p * .9, 1.6, 4500, 8000, .25);
-    const n = NOISE(t, 1.6), h = FILT("highpass", 5500); n.connect(h); h.connect(G(t, .3 * v, .002, 1.4));
-  },
-  ride(t, v, p) {
-    metal(t, v, p * .8, 1.1, 2500, 5000, .14);
-    for (const f of [620, 935]) OSC("sine", f * p, t, 1.2).connect(G(t, .12 * v, .001, 1.0));
-  },
-  clap(t, v, p) {
-    const n = NOISE(t, .3), b = FILT("bandpass", 1100 * p, .9); n.connect(b);
-    const g = A.ctx.createGain(); g.connect(A.bus); b.connect(g);
-    g.gain.setValueAtTime(.0001, t);
-    for (const d of [0, .011, .023]) { g.gain.setValueAtTime(.8 * v, t + d); g.gain.exponentialRampToValueAtTime(.1 * v, t + d + .009); }
-    g.gain.setValueAtTime(.6 * v, t + .033); g.gain.exponentialRampToValueAtTime(.0001, t + .25);
-  },
-  cowbell(t, v, p) {
-    const b = FILT("bandpass", 800 * p, 1.5), g = G(t, .55 * v, .001, .3); b.connect(g);
-    for (const f of [540, 800]) OSC("square", f * p, t, .35).connect(b);
-  },
-  rim(t, v, p) {
-    OSC("triangle", 1700 * p, t, .05).connect(G(t, .5 * v, .001, .03));
-    const n = NOISE(t, .02), h = FILT("highpass", 4000); n.connect(h); h.connect(G(t, .35 * v, .001, .015));
-  },
-  conga(t, v, p, pad) {
-    const f = (pad.base || 220) * p, o = OSC("sine", f * 1.25, t, .45);
-    o.frequency.exponentialRampToValueAtTime(f, t + .04); o.connect(G(t, .9 * v, .002, .32));
-    const n = NOISE(t, .02), b = FILT("bandpass", 2000, 1); n.connect(b); b.connect(G(t, .2 * v, .001, .015));
-  },
-  bongo(t, v, p, pad) {
-    const f = (pad.base || 420) * p, o = OSC("sine", f * 1.2, t, .25);
-    o.frequency.exponentialRampToValueAtTime(f, t + .03); o.connect(G(t, .8 * v, .002, .16));
-  },
-  wood(t, v, p) {
-    const g = G(t, .6 * v, .001, .06), b = FILT("bandpass", 1000 * p, 4); b.connect(g);
-    OSC("sine", 880 * p, t, .1).connect(b); OSC("square", 1320 * p, t, .05).connect(b);
-  },
-  tamb(t, v, p) {
-    metal(t, v, p * 1.4, .25, 8000, 11000, .25);
-    const n = NOISE(t, .3), h = FILT("highpass", 9000); n.connect(h); h.connect(G(t, .3 * v, .004, .2));
-  },
-  shaker(t, v, p) {
-    const n = NOISE(t, .2), b = FILT("bandpass", 6000 * p, 1); n.connect(b); b.connect(G(t, .5 * v, .02, .1));
-  },
-};
-let hitCount = 0;
-function hit(pad, vel, at, now = performance.now()) {
-  hitCount++;
-  pad.hits.push({ t0: performance.now(), v: vel, x: at?.x ?? pad.x, y: at?.y ?? pad.y });   // animation always runs on the real clock
-  if (pad.hits.length > 5) pad.hits.shift();
-  if (!A || A.ctx.state !== "running") return;
-  try { SOUNDS[pad.type](A.ctx.currentTime + .002, vel, pitchOf(pad), pad); } catch (e) { console.error(e); }
-}
-const velOf = speed => clamp(.25 + speed * .3, .2, 1);
-
-// ---------- in-view buttons ----------
-let menuOpen = false;
-const uiItems = () => layoutBar([
-  { id: "prev", label: "◀", w: .045 },
-  { id: "kits", label: (currentKit || "Kits") + "  ▾", w: .2, on: menuOpen },
-  { id: "next", label: "▶", w: .045 },
-  { gap: .02 },
-  { id: "undo", label: "Undo", w: .075 },
-  { id: "reset", label: "Reset kit", w: .1 },
-  ...(stream ? [] : [{ id: "camera", label: "Start camera", w: .13 }]),
-], [fullscreenButton()]);
-const menuTiles = () => gridTiles(KIT_NAMES, KIT_NAMES.length, { x0: .06, x1: .94, y0: .3, y1: .8 }, .02);
-function uiPress(id) {
-  if (id === "prev") stepKit(-1);
-  else if (id === "next") stepKit(1);
-  else if (id === "kits") menuOpen = !menuOpen;
-  else if (id === "undo") undo();
-  else if (id === "reset") loadKit(currentKit || KIT_NAMES[0]);
-  else if (id === "camera") startCamera();
-  else if (id === "fs") toggleFullscreen(stageWrap, m => status(m, "err"));
+function setMode(m = mode === "play" ? "edit" : "play") {
+  mode = m; $("modeBtn").textContent = m === "play" ? "Edit kit" : "Done editing"; $("modeBtn").classList.toggle("primary", m === "edit");
+  status(m === "edit" ? "Edit mode: pinch a drum to move it, or its rim dot to resize it." : "Play mode: hold a hand over a drum and flick down.", "ok");
 }
 
-// ---------- grabbing pads ----------
-const inTrash = p => p.x > TRASH.x && p.y > TRASH.y;
-function onPinchStart(h) {
-  const p = h.pinch;
-  if (menuOpen) {
-    const t = menuTiles().find(t => hitRect(p, t, .005));
-    menuOpen = false; if (t) loadKit(t.name);
-    h.grab = { type: "ui" }; return;
-  }
-  const btn = uiItems().find(b => hitRect(p, b, .008));
-  if (btn) { uiPress(btn.id); h.grab = { type: "ui" }; return; }
-  let best = null;
-  for (const pad of pads) { const d = dU(p, handleOf(pad)); if (d < HANDLE_R && (!best || d < best.d)) best = { type: "resize", pad, d }; }
-  if (!best) for (const pad of [...pads].reverse()) if (inPad(p, pad, .9)) { best = { type: "move", pad, off: { x: pad.x - p.x, y: pad.y - p.y } }; break; }
-  h.grab = best || { type: "free" };
-  if (best) h.grab.before = snapshot();
-}
-function onPinchMove(h) {
-  const g = h.grab, p = h.pinch; if (!g) return;
-  if (g.type === "move") { g.pad.x = clamp(p.x + g.off.x, 0, 1); g.pad.y = clamp(p.y + g.off.y, BAR, 1); }
-  else if (g.type === "resize") g.pad.r = clamp(Math.hypot(p.x - g.pad.x, (p.y - g.pad.y) * ar()), .035, .18);
-}
-function commitGrab(h) { if (h.grab?.before) { if (snapshot() !== h.grab.before) history.push(h.grab.before); save(); } }
-function onPinchEnd(h) {
-  if (h.grab?.type === "move" && inTrash(h.pinch)) { pads = pads.filter(x => x !== h.grab.pad); status(`${h.grab.pad.name} removed. Undo brings it back.`); }
-  commitGrab(h); h.grab = null;
-}
-function onRelease(h) {
-  pads.forEach(p => delete p.st[h.id]);
-  if (h.pinched) { h.pinched = false; commitGrab(h); h.grab = null; }
-}
-
-// ---------- hits ----------
-// first point of the segment p1 → p2 inside the pad, if p1 was outside it (sampled, so a fast stroke that
-// passes right through a pad between two camera frames still counts)
-function entry(p1, p2, pad) {
-  if (inPad(p1, pad)) return null;
-  for (let i = 1; i <= 10; i++) { const k = i / 10, q = { x: p1.x + (p2.x - p1.x) * k, y: p1.y + (p2.y - p1.y) * k }; if (inPad(q, pad)) return q; }
-  return null;
-}
-function fire(h, s, pad, speed, at, now) {
-  s.armed = false; s.peak = 0; s.hitY = at.y;
-  h.lastActionT = now;
-  hit(pad, velOf(speed), at, now);
-}
-function onMotion(h, now, closing) {
-  const cur = h.cur, prev = h.prev; if (!cur || !prev) return;
-  const dt = Math.max(1, now - h.prevT) / 1000, r = ar();
-  // the stick this frame: the fingertip moving down fastest
-  let k = 0, vy = -Infinity;
-  for (let i = 0; i < cur.length; i++) { const v = (cur[i].y - prev[i].y) * r / dt; if (v > vy) { vy = v; k = i; } }
-  const p = cur[k], q = prev[k];
-  const s = (h.stroke ||= { armed: true, peak: 0, hitY: 0 });
-  const weak = closing && vy < STROKE_START * 2;              // fingers closing into a grab, not a stroke
-
-  // re-arm after a hit once the stick has lifted a little (or is clearly moving up)
-  if (!s.armed && ((s.hitY - Math.min(...cur.map(c => c.y))) * r > REARM_UP || vy < -STROKE_START)) { s.armed = true; s.peak = 0; }
-
-  if (s.armed && !weak) {
-    // 1. entering a pad from above: hit now
-    if (vy > MIN_DOWN) for (const pad of [...pads].reverse()) {
-      const at = entry(q, p, pad);
-      if (at) return fire(h, s, pad, Math.max(vy, s.peak), at, now);
-    }
-    // 2. a stroke that lands over a pad it was already above / inside
-    if (vy > STROKE_START) s.peak = Math.max(s.peak, vy);
-    else if (s.peak > 0) {
-      if (vy < s.peak * IMPACT_FRAC) {
-        const pad = padUnder(p, PAD_MARGIN) || padUnder(q, PAD_MARGIN);
-        if (pad) return fire(h, s, pad, s.peak, p, now);
-        s.peak = 0;                                       // landed on nothing
-      }
-    }
-  }
-  // 3. cymbals also ring when swiped into sideways or from below
-  if (vy <= MIN_DOWN) for (const pad of pads) {
-    if (!CYMBALS.has(pad.type)) continue;
-    const cst = (pad.st[h.id] ||= { armed: true });
-    if (!cst.armed && prev.every(c => !inPad(c, pad, 1.12))) cst.armed = true;
-    if (!cst.armed) continue;
-    for (let i = 0; i < cur.length; i++) {
-      const at = entry(prev[i], cur[i], pad), sp = dU(prev[i], cur[i]) / dt;
-      if (at && sp > MIN_SWIPE) { cst.armed = false; h.lastActionT = now; hit(pad, velOf(sp), at, now); break; }
-    }
-  }
-}
-
-// ---------- camera ----------
-let stream = null, tracker = null;
-async function startCamera() {
-  if (stream) return;
-  $("startBtn").disabled = true;
-  try { await ensureAudio(); } catch (e) { console.warn(e); }
-  try {
-    status("Asking for camera permission…");
-    stream = await openCamera(video);
-    stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
-    stageWrap.style.setProperty("--ar", video.videoWidth / video.videoHeight);
-    $("stopBtn").hidden = false;
-    status("Loading hand-tracking model…");
-    const lm = await loadLandmarker();
-    tracker = runTracker(video, lm, (res, now) => hands.onResult(res, now));
-  } catch (e) {
-    console.error(e); status(e.message, "err"); $("startBtn").disabled = false; return;
-  }
-  status("Tracking. Bring a fingertip down onto a pad to hit it.", "ok");
-  $("startBtn").textContent = "Camera on";
-}
-function stopCamera() {
-  tracker?.stop(); tracker = null; closeCamera(stream, video); stream = null;
-  hands.tracked().forEach(h => hands.release(h.id));
-  $("stopBtn").hidden = true; $("startBtn").disabled = false; $("startBtn").textContent = "Start camera + audio";
-  status("Camera stopped. Mouse and keys still work.");
-}
-$("startBtn").addEventListener("click", startCamera);
-$("stopBtn").addEventListener("click", stopCamera);
-$("fsBtn").addEventListener("click", () => { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); });
-$("undoBtn").addEventListener("click", undo);
-$("resetBtn").addEventListener("click", () => loadKit(currentKit || KIT_NAMES[0]));
-for (const name of KIT_NAMES) {
-  const b = document.createElement("button"); b.className = "btn preset"; b.textContent = name; b.dataset.name = name;
-  b.addEventListener("click", () => loadKit(name)); $("kits").append(b);
-}
-document.addEventListener("keydown", async e => {
-  if (e.target.closest?.("input, select, textarea") || e.repeat) return;
-  const k = e.key.toLowerCase();
-  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); undo(); return; }
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (k === "f") { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); return; }
-  const pad = pads.find(p => p.key === k);
-  if (pad) { await ensureAudio(); hit(pad, .85); }
+// ---------- mouse, keys, controls ----------
+const mouse = { id: "mouse", aim: null, pinched: false };
+const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+stage.addEventListener("pointerdown", e => { ensureAudio().catch(() => {}); const p = at(e); mouse.aim = p; if (press(p)) return; if (mode === "play") { const pad = aimed(p); if (pad) hit(pad, .8, p); return; } stage.setPointerCapture(e.pointerId); mouse.pinched = true; take(mouse); });
+stage.addEventListener("pointermove", e => { mouse.aim = at(e); if (mouse.pinched) drag(mouse); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { if (mouse.pinched) { drop(mouse); mouse.pinched = false; } });
+stage.addEventListener("pointerleave", () => { if (!mouse.pinched) mouse.aim = null; });
+addEventListener("keydown", async e => {
+  if (e.target.closest?.("input[type=text], select, textarea") || e.repeat) return; const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); history.undo(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return; if (k === "e") { setMode(); return; }
+  const pad = k === " " ? pads.find(p => /^kick/.test(p.voice)) || pads[6] : pads.find(p => p.key === k);
+  if (pad) { if (e.target.closest?.("button") && k === " ") return; e.preventDefault(); if (A?.ctx.state !== "running") await ensureAudio(); hit(pad, .85); }
 });
-
-// ---------- mouse ----------
-function ptr(e) { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; }
-let mouse = null;     // { h, start, moved }
-stage.addEventListener("pointerdown", async e => {
-  stage.setPointerCapture(e.pointerId); await ensureAudio();
-  const p = ptr(e), h = { id: "mouse", pinch: p };
-  onPinchStart(h);
-  if (h.grab.type === "move") hit(h.grab.pad, .8, p);          // a click on a pad hits it; dragging then moves it
-  mouse = { h, start: p, moved: false };
-});
-stage.addEventListener("pointermove", e => {
-  const p = ptr(e);
-  hands.all.mouse = { id: "mouse", tip: p };
-  if (!mouse) return;
-  mouse.h.pinch = p;
-  if (!mouse.moved && dU(p, mouse.start) > .012) mouse.moved = true;
-  if (mouse.moved) onPinchMove(mouse.h);
-});
-["pointerup", "pointercancel"].forEach(t => stage.addEventListener(t, () => { if (mouse) { onPinchEnd(mouse.h); mouse = null; } }));
-stage.addEventListener("pointerleave", () => { delete hands.all.mouse; });
+function read() { Object.assign(S, { vol: +$("vol").value, room: +$("verb").value, sens: +$("sens").value, bpm: +$("bpm").value }); $("bpmV").textContent = S.bpm; A?.setVolume(S.vol); A?.setRoom(S.room); }
+for (const id of ["vol", "verb", "sens", "bpm"]) $(id).addEventListener("input", read);
+$("undoBtn").addEventListener("click", history.undo); $("resetBtn").addEventListener("click", () => loadKit(kit)); $("modeBtn").addEventListener("click", () => setMode());
+const chips = (el, names, fn) => names.forEach(n => { const b = document.createElement("button"); b.className = "btn preset"; b.textContent = b.dataset.name = n; b.addEventListener("click", () => fn(n)); $(el).append(b); });
+chips("kits", KIT_NAMES, n => { ensureAudio().catch(() => {}); loadKit(n); }); chips("grooves", GROOVE_NAMES, setGroove);
 
 // ---------- drawing ----------
-function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
-function drawPad(g, pad, W, H, now) {
-  const cym = CYMBALS.has(pad.type), cx = pad.x * W, cy = pad.y * H, rx = pad.r * W;
-  let ry = rx * ratioOf(pad), scale = 1, flash = 0;
-  for (const hh of pad.hits) {
-    const t = (now - hh.t0) / 1000;
-    flash = Math.max(flash, hh.v * Math.exp(-t * 7));
-    if (cym) ry *= 1 + .45 * hh.v * Math.exp(-t * 2.2) * Math.sin(2 * Math.PI * 5 * t);   // cymbal wobble
-    else scale += .045 * hh.v * Math.exp(-t * 10) * Math.sin(2 * Math.PI * 15 * t);         // drumhead bounce
+function drawPad(g, p, W, H, now, aim, editing, zoom) {
+  const flat = FLAT.has(p.voice), cx = p.x * W, R0 = p.r * W; let cy = p.y * H, lift = 0, light = 0, tilt = 0;
+  for (const h of p.hits) { const t = (now - h.t) / 1000; light = Math.max(light, h.p * Math.exp(-t * 6)); if (flat) tilt += h.p * .2 * Math.exp(-t * 2) * Math.sin(t * 24) * (h.x < p.x ? -1 : 1); else lift += h.p * 9 * zoom * Math.exp(-t * 11) * Math.cos(t * 55); }
+  p.hits = p.hits.filter(h => now - h.t < 2200);
+  const R = R0, q = squash(p), ry = R * q; cy += lift * .6;
+  if (light > .03) glow(g, cx, cy, R * (1.25 + light * .5), p.rgb, .4 * light);
+  if (aim) glow(g, cx, cy, R * 1.35, p.rgb, .16 + .16 * aim);
+  g.save(); g.translate(cx, cy); g.rotate(tilt * .35);
+  if (!flat) {                                         // the shell below the head
+    const d = R * .3, s = g.createLinearGradient(-R, 0, R, 0); s.addColorStop(0, `rgba(${p.rgb},.10)`); s.addColorStop(.35, `rgba(${p.rgb},.34)`); s.addColorStop(1, `rgba(${p.rgb},.07)`);
+    g.beginPath(); g.ellipse(0, 0, R, ry, 0, Math.PI, 0, true); g.lineTo(R * .96, d); g.ellipse(0, d, R * .96, ry * .96, 0, 0, Math.PI); g.closePath(); g.fillStyle = "rgba(14,14,20,.75)"; g.fill(); g.fillStyle = s; g.fill();
   }
-  const hovered = hands.list().some(h => h.cur?.some(p => inPad(p, pad)) || (h.tip && inPad(h.tip, pad)));
-  const grabbed = hands.list().some(h => h.pinched && h.grab?.pad === pad) || mouse?.h.grab?.pad === pad;
-  const doomed = grabbed && hands.list().concat(mouse ? [mouse.h] : []).some(h => h.grab?.pad === pad && h.grab.type === "move" && inTrash(h.pinch));
-  const R = rx * scale, RY = Math.abs(ry) * scale;
-
-  // body
-  g.save();
-  if (!cym) { g.fillStyle = hexA(pad.color, .12); g.beginPath(); g.ellipse(cx, cy + RY * .5, R, RY, 0, 0, Math.PI); g.fill(); }   // shell side
-  const grad = g.createRadialGradient(cx - R * .2, cy - RY * .3, R * .05, cx, cy, R);
-  grad.addColorStop(0, hexA(pad.color, .26 + flash * .4)); grad.addColorStop(1, hexA(pad.color, .07 + flash * .2));
-  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.fillStyle = doomed ? `rgba(${T.dangerRGB},.35)` : grad; g.fill();
-  g.lineWidth = grabbed ? 3 : hovered ? 2.2 : 1.5;
-  g.strokeStyle = doomed ? T.danger : grabbed ? T.accent : hexA(pad.color, hovered ? 1 : .75);
-  g.shadowColor = pad.color; g.shadowBlur = 3 + flash * 14; g.stroke(); g.shadowBlur = 0;
-  if (cym) { g.beginPath(); g.ellipse(cx, cy, R * .18, RY * .18, 0, 0, Math.PI * 2); g.fillStyle = hexA(pad.color, .5); g.fill(); }   // bell
-  // ripples from the strike point, clipped to the head
-  g.beginPath(); g.ellipse(cx, cy, R, RY, 0, 0, Math.PI * 2); g.clip();
-  for (const hh of pad.hits) {
-    const t = (now - hh.t0) / 1000; if (t > .6) continue;
-    const a = (1 - t / .6) * hh.v;
-    for (const k of [1, .6]) {
-      g.beginPath(); g.ellipse(hh.x * W, hh.y * H, R * (.1 + t * 2.4 * k), RY * (.1 + t * 2.4 * k), 0, 0, Math.PI * 2);
-      g.strokeStyle = hexA(pad.color, a * .5 * k); g.lineWidth = 2; g.stroke();
-    }
-  }
+  const f = g.createRadialGradient(-R * .25, -ry * .4, R * .05, 0, 0, R); f.addColorStop(0, `rgba(${p.rgb},${(flat ? .5 : .42) + light * .5})`); f.addColorStop(1, `rgba(${p.rgb},${(flat ? .2 : .14) + light * .3})`);
+  g.beginPath(); g.ellipse(0, 0, R, ry, 0, 0, 7); g.fillStyle = "rgba(16,16,22,.8)"; g.fill(); g.fillStyle = f; g.fill();
+  if (flat) { g.strokeStyle = `rgba(${p.rgb},.16)`; g.lineWidth = 1; for (const k of [.45, .62, .8]) { g.beginPath(); g.ellipse(0, 0, R * k, ry * k, 0, 0, 7); g.stroke(); } g.beginPath(); g.ellipse(0, -ry * .06, R * .17, ry * .2, 0, 0, 7); g.fillStyle = `rgba(${p.rgb},.55)`; g.fill(); }
+  g.save(); g.beginPath(); g.ellipse(0, 0, R, ry, 0, 0, 7); g.clip();                                    // rings spreading from where you struck
+  for (const h of p.hits) { const t = (now - h.t) / 1000; if (t > .7) continue; const hx = clamp((h.x - p.x) * W, -R * .7, R * .7), hy = clamp((h.y - p.y) * H, -ry * .6, ry * .6); for (const k of [1, .62, .3]) { const rr = R * (.05 + t * 3.2 * k); g.beginPath(); g.ellipse(hx, hy, rr, rr * q, 0, 0, 7); g.strokeStyle = `rgba(${p.rgb},${Math.max(0, (1 - t / .7) * h.p * .75 * k)})`; g.lineWidth = 2.5 * zoom; g.stroke(); } }
   g.restore();
-  pad.hits = pad.hits.filter(hh => now - hh.t0 < 2500);
-
-  // label + key
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = `600 ${Math.round(clamp(W * .013, 11, 18))}px system-ui`; g.fillStyle = flash > .2 ? T.ink : `rgba(${T.inkRGB},.85)`;
-  g.fillText(pad.name, cx, cy - (cym ? 0 : RY * .1));
-  if (pad.key) { g.font = `600 ${Math.round(clamp(W * .01, 9, 13))}px ui-monospace, Menlo, monospace`; g.fillStyle = `rgba(${T.inkRGB},.45)`; g.fillText(pad.key.toUpperCase(), cx, cym ? cy + RY + 10 : cy + RY * .45); }   // cymbals are flat: key goes under them
-  // resize handle
-  const hp = handleOf(pad), near = hands.list().some(h => h.pinch && !h.pinched && dU(h.pinch, hp) < HANDLE_R) || (hands.all.mouse?.tip && dU(hands.all.mouse.tip, hp) < HANDLE_R);
-  const resizing = hands.list().some(h => h.pinched && h.grab?.pad === pad && h.grab.type === "resize") || (mouse?.h.grab?.pad === pad && mouse.h.grab.type === "resize");
-  g.beginPath(); g.arc(hp.x * W, hp.y * H, resizing ? 8 : near ? 7 : 4.5, 0, Math.PI * 2);
-  g.fillStyle = resizing || near ? T.accent : hexA(pad.color, .7); g.fill();
-  g.textAlign = "left"; g.textBaseline = "alphabetic";
+  g.beginPath(); g.ellipse(0, 0, R, ry, 0, 0, 7); g.strokeStyle = `rgba(${p.rgb},${aim ? 1 : .62 + light * .38})`; g.lineWidth = (aim ? 3 : 1.8) * zoom; g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${T.inkRGB},.95)`; g.font = `600 ${Math.round(clamp(W * .0155, 11, 26))}px ui-rounded, system-ui`; g.fillText(p.name, 0, flat ? ry * .5 : 0);
+  if (!session.live()) { g.fillStyle = `rgba(${T.inkRGB},.55)`; g.font = `500 ${Math.round(clamp(W * .011, 10, 18))}px ui-monospace, monospace`; g.fillText(p.key.toUpperCase(), 0, flat ? -ry * .5 : ry * .45); }
+  g.restore();
+  if (editing) { g.beginPath(); g.arc(cx + R, cy, 7 * zoom, 0, 7); g.fillStyle = `rgb(${p.rgb})`; g.fill(); }
 }
-
 function draw(now) {
-  const dpr = window.devicePixelRatio || 1, W = stage.clientWidth, H = stage.clientHeight;
+  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = clamp(W / 1000, .7, 1.9);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
-  const g = canvas.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const all = hands.list();
-
-  const moving = all.some(h => h.pinched && h.grab?.type === "move") || mouse?.h.grab?.type === "move";
-  g.fillStyle = moving ? `rgba(${T.dangerRGB},.18)` : "rgba(255,255,255,.04)";
-  g.fillRect(TRASH.x * W, TRASH.y * H, W - TRASH.x * W, H - TRASH.y * H);
-  g.font = `${Math.round(Math.min(W, H) * .045)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-  g.globalAlpha = moving ? 1 : .35; g.fillText("🗑", (1 + TRASH.x) / 2 * W, (1 + TRASH.y) / 2 * H); g.globalAlpha = 1;
-
-  for (const pad of pads) drawPad(g, pad, W, H, now);
-
-  const aims = all.filter(h => !h.pinched).map(h => h.id === "mouse" ? h.tip : h.pinch);
-  drawBar(g, uiItems(), aims, W, H);
-  if (menuOpen) drawMenu(g, menuTiles(), aims, W, H, {
-    title: "Choose a kit — pinch and hold one", titleY: .2, current: currentKit,
-    drawTile(g, t, { x, y, w, hot, cur }) {
-      g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .02, 13, 30))}px system-ui`;
-      g.fillText(t.name, x + w / 2, .4 * H);
-      g.fillStyle = `rgba(${T.inkRGB},.6)`; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px system-ui`;
-      KITS[t.name].forEach((p, i) => g.fillText(p.name, x + w / 2, (.48 + i * .035) * H));
-    },
-  });
-  drawToast(g, st.toast, W, H);
-  drawHands(g, all, W, H, { tips: HIT_TIPS });
+  for (let i = flashes.length - 1; i >= 0; i--) if (now >= flashes[i].at) { const f = flashes.splice(i, 1)[0]; if (pads.includes(f.pad)) f.pad.hits.push({ t: now, p: f.p * .35, x: f.pad.x, y: f.pad.y }); }
+  const all = hands.list(), editing = mode === "edit", aims = new Map();
+  if (editing) { for (const h of [...all, mouse]) { const t = h.grab?.pad ? h.grab : h.aim && !h.pinched ? target(h.aim) : null; if (t) aims.set(t.pad, 1); } }
+  else if (!menuOpen) { for (const h of all) { const p = aimed(h.stick); if (p) aims.set(p, 1); } if (mouse.aim) { const p = aimed(mouse.aim); if (p && mouse.aim.y > BAR) aims.set(p, .6); } }
+  for (const p of [...pads].sort((a, b) => a.y - b.y)) drawPad(g, p, W, H, now, aims.get(p) || 0, editing, zoom);
+  const pts = [...all, mouse].map(h => h.aim).filter(Boolean);
+  drawBar(g, bar(), pts, W, H);
+  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a kit", titleY: .22, current: kit, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .022, 14, 34))}px system-ui`; g.fillText(t.name, x + w / 2, y + h / 2, w * .9); } });
+  drawToast(g, session.toast(), W, H);
+  for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.aim.y < .13 ? { pinchRing: true, dots: [] } : { dots: [h.stick] });
 }
+let uiAt = 0;
+function frame(now) { requestAnimationFrame(frame); hands.prune(performance.now()); draw(performance.now()); if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#kits .btn").forEach(b => b.classList.toggle("on", b.dataset.name === kit)); } }
 
-// ---------- loop ----------
-let lastList = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
-  hands.prune(performance.now());
-  draw(now);
-  if (now - lastList > 250) {
-    lastList = now;
-    $("list").innerHTML = pads.map(p => `<div><span><span class="sw" style="background:${p.color}"></span>${p.name}</span><span>${p.key ? p.key.toUpperCase() : ""}</span></div>`).join("") || `<div class="help">No pads. Press Reset kit.</div>`;
-    if (stream) $("list").innerHTML += `<div class="help"><span>Camera / tracker</span><span>${cameraFps(stream)} / ${tracker?.stats.fps ?? 0} fps · ${hands.tracked().length} hand(s)</span></div>`;
-    document.querySelectorAll(".btn.preset").forEach(b => b.classList.toggle("on", b.dataset.name === currentKit));
-    $("fsBtn").textContent = isFull() ? "Exit full screen" : "⛶ Full screen";
-  }
-}
-
-// debugging hooks for the console
-window.__airDrums = {
-  updateHand: (id, lm, t) => hands.update(id, lm, t), release: id => hands.release(id), hands: hands.all,
-  pads: () => pads, hits: () => hitCount, uiPress, uiItems, menuTiles, loadKit, undo, history: history.stack,
-  isMenuOpen: () => menuOpen, audioState: () => A?.ctx.state || "none",
-};
-try { if (!applySnapshot(localStorage.getItem("airDrums"))) loadKit(KIT_NAMES[0], false); } catch { loadKit(KIT_NAMES[0], false); }
-readControls();
+read();
+try { if (!apply(localStorage.getItem("airDrums2"))) loadKit(KIT_NAMES[0], true); } catch { loadKit(KIT_NAMES[0], true); }
+document.querySelector('#grooves .btn').classList.add("on");
 requestAnimationFrame(frame);
+window.__air = { hands, pads: () => pads, hits: () => hitCount, mode: () => mode, setMode, loadKit, kit: () => kit, bar, tiles, setGroove, undo: history.undo, audio: () => A, ensureAudio, aimed, session };
 </script>
 </body>
 </html>

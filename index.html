@@ -3,359 +3,208 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Air Synth — Hand Tracking</title>
+<title>Play the Air · Air Instruments</title>
+<meta name="description" content="Instruments you play in the air with your hands and a webcam: a synth, guitar strings and a drum kit.">
+<meta property="og:title" content="Air Instruments"><meta property="og:description" content="A synth, guitar strings and a drum kit you play in the air with your hands and a webcam."><meta property="og:type" content="website">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
-  <nav class="mono"><a href="index.html" class="on">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html">PLAY THE DRUMS</a></nav>
+  <nav class="mono"><a href="index.html" class="on" aria-current="page">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html">PLAY THE DRUMS</a></nav>
   <header>
     <div>
       <h1>Play the air.</h1>
-      <p class="sub">Your <b>right hand</b> (right side of the screen) plays: raise it for higher notes, pinch thumb + index to close the filter.
-        Your <b>left hand</b> is optional: raise it for volume, pinch for more echo. No camera? Drag on the pad with your mouse.</p>
+      <p class="sub">Raise an open hand to play, higher for higher notes. Close it to stop the sound. Add your other hand for harmonies.</p>
     </div>
     <div class="row">
-      <button id="startBtn" class="btn primary">Start camera + audio</button>
+      <button id="startBtn" class="btn primary">Start camera</button>
       <button id="stopBtn" class="btn" hidden>Stop camera</button>
-      <button id="audioBtn" class="btn">Audio: on</button>
+      <button id="fsBtn" class="btn" title="F">Full screen</button>
     </div>
   </header>
 
   <div class="grid">
     <div class="card">
-      <div class="stage" id="stage">
-        <video id="video" playsinline muted></video>
-        <canvas id="overlay"></canvas>
-        <div class="placeholder" id="placeholder"><span>Press <b>Start camera + audio</b> — or drag here with the mouse to play without a camera.</span></div>
-      </div>
-      <div id="status">Ready.</div>
-      <details>
-        <summary>Camera won't turn on?</summary>
-        <div class="help">
-          <p><b>1. Open it from localhost, not a file.</b> Browsers are strict about camera access on <span class="mono">file://</span> pages. Use the <span class="mono">http://localhost</span> address this page was served from.</p>
-          <p><b>2. Allow the site.</b> Click the camera / lock icon in the address bar and set Camera to Allow, then reload.</p>
-          <p><b>3. Allow the browser in macOS.</b> System Settings → Privacy &amp; Security → Camera → turn on your browser, then quit and reopen the browser.</p>
-          <p><b>4. Close other apps</b> using the camera (Teams, Zoom, Photo Booth). The error name shown above tells you which case it is.</p>
+      <div class="stageWrap" id="stageWrap">
+        <div class="stage" id="stage">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div class="placeholder low" id="placeholder"><span>Start the camera, or press and drag here to play.</span></div>
         </div>
-      </details>
+      </div>
+      <div id="status" role="status">Ready. Your camera picture never leaves this device.</div>
     </div>
 
     <div class="card">
-      <div class="readout">
-        <div class="stat"><div class="k">Note</div><div class="v mono" id="rNote">—</div></div>
-        <div class="stat"><div class="k">Hz</div><div class="v mono" id="rFreq">—</div></div>
-        <div class="stat"><div class="k">Filter</div><div class="v mono" id="rCut">—</div></div>
-        <div class="stat"><div class="k">Hands</div><div class="v mono" id="rHands">0</div></div>
-        <div class="stat"><div class="k">Volume</div><div class="v mono" id="rVol">—</div></div>
-        <div class="stat"><div class="k">Tracker FPS</div><div class="v mono" id="rFps">—</div></div>
-      </div>
-      <label for="preset">Preset</label>
-      <select id="preset"></select>
-      <label for="wave">Waveform</label>
-      <select id="wave"><option>sine</option><option>triangle</option><option>sawtooth</option><option>square</option></select>
-      <label for="scale">Scale</label>
-      <select id="scale"></select>
-      <label for="octave">Base octave: <span id="octaveV" class="mono"></span></label>
-      <input id="octave" type="range" min="1" max="5" step="1">
-      <label for="glide">Glide: <span id="glideV" class="mono"></span></label>
-      <input id="glide" type="range" min="0" max="1" step="0.01">
-      <label for="q">Resonance: <span id="qV" class="mono"></span></label>
-      <input id="q" type="range" min="0.5" max="15" step="0.1">
-      <label for="delay">Echo (when no left hand): <span id="delayV" class="mono"></span></label>
-      <input id="delay" type="range" min="0" max="0.8" step="0.01">
-      <label for="vol">Master volume: <span id="volV" class="mono"></span></label>
-      <input id="vol" type="range" min="0" max="1" step="0.01">
-      <label for="smooth">Tracking smoothing: <span id="smoothV" class="mono"></span></label>
-      <input id="smooth" type="range" min="0" max="0.9" step="0.01" value="0.5">
+      <h2>Instrument</h2>
+      <div class="row" id="instruments"></div>
+      <p class="help" id="about"></p>
+      <h2 class="gap">How to play</h2>
+      <ul class="gest">
+        <li><b>Up and down</b> Pitch.</li>
+        <li><b>Open and close</b> Loudness. A fist is silence.</li>
+        <li><b>Left and right</b> Tone, from mellow to bright.</li>
+        <li><b>Other hand</b> Raise it to add harmonies. Open it for echo.</li>
+      </ul>
+      <h2>Play over</h2>
+      <div class="row" id="backings"></div>
+      <h2 class="gap">Notes</h2>
+      <div class="pair"><div><label for="root">Key</label><select id="root"></select></div><div><label for="scale">Scale</label><select id="scale"></select></div></div>
+      <label for="octave">Octave</label><input id="octave" type="range" min="2" max="5" step="1" value="3">
+      <label for="slide">Slide between notes</label><input id="slide" type="range" min="0" max="1" step="0.01" value="0.2">
+      <h2 class="gap">Sound</h2>
+      <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+      <label for="verb">Room</label><input id="verb" type="range" min="0" max="1" step="0.01" value="0.4">
+      <label for="echo">Echo</label><input id="echo" type="range" min="0" max="0.7" step="0.01" value="0.16">
+      <h2 class="gap">Response</h2>
+      <div id="latency" class="help">Start the camera to measure.</div>
+      <details>
+        <summary>Help tune the tracking</summary>
+        <p class="help">Records 10 seconds of hand positions (numbers only, never video) to a file on your computer.</p>
+        <label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="open and close five times">
+        <button id="recBtn" class="btn preset">Record 10 seconds</button>
+      </details>
     </div>
   </div>
 </div>
 
-<script>
-  // The pages load shared code from ./js, which browsers block for pages opened as files.
-  if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => {
-    const el = document.getElementById("status");
-    if (el) { el.className = "err"; el.textContent = "This page is open as a file, so it can't load its scripts or the camera. Open it from the local server instead: http://localhost:8765/" + location.pathname.split("/").pop(); }
-  });
-</script>
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.getElementById("status"); s.className = "err"; s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
 <script type="module">
-import { T } from "./js/theme.js";
-// Camera + MediaPipe hand tracking are shared with the other pages (js/hands.js).
-import { loadLandmarker, openCamera, closeCamera, runTracker } from "./js/hands.js";
+import { T, hue, rgbOf } from "./js/theme.js";
+import { Hands, PointFilter, clamp, mix, drawHand, glow } from "./js/hands.js";
+import { makeSession } from "./js/session.js";
+import { makeAudio, noteHz, noteName } from "./js/audio.js";
+import { AirSynth, Backing, INSTRUMENTS, INSTRUMENT_NAMES } from "./js/air-synth.js";
+import { BAR, hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast } from "./js/ui.js";
 
-// ---------- music data ----------
-const SCALES = {
-  "Major Pentatonic": [0, 2, 4, 7, 9],
-  "Minor Pentatonic": [0, 3, 5, 7, 10],
-  "Dorian": [0, 2, 3, 5, 7, 9, 10],
-  "Chromatic": [0,1,2,3,4,5,6,7,8,9,10,11],
-};
-const PRESETS = {
-  "Airy Pad":  { wave: "sine",     scale: "Major Pentatonic", octave: 3, glide: 0.38, q: 0.7, delay: 0.35, vol: 0.75 },
-  "Acid Lead": { wave: "sawtooth", scale: "Minor Pentatonic", octave: 3, glide: 0.06, q: 12,  delay: 0.16, vol: 0.6 },
-  "Flute":     { wave: "triangle", scale: "Dorian",           octave: 4, glide: 0.14, q: 1.2, delay: 0.28, vol: 0.8 },
-  "Bass":      { wave: "square",   scale: "Minor Pentatonic", octave: 2, glide: 0.09, q: 2.2, delay: 0.06, vol: 0.7 },
-};
-const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
-const midiName = m => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), canvas = $("overlay"), stage = $("stage");
+const SCALES = { "Major pentatonic": [0,2,4,7,9], "Minor pentatonic": [0,3,5,7,10], "Major": [0,2,4,5,7,9,11], "Minor": [0,2,3,5,7,8,10], "Dorian": [0,2,3,5,7,9,10], "Blues": [0,3,5,6,7,10], "Hirajoshi": [0,2,3,7,8], "Every note": [0,1,2,3,4,5,6,7,8,9,10,11] };
+const BACKINGS = ["Off", "Drone", "Chords"], TOP = .16, BOTTOM = .93;
+const S = {}; let instrument = "Strings", backing = "Off", menuOpen = false, gone = false;
 
-// ---------- settings UI ----------
-const S = {};
-const ctrls = ["wave","scale","octave","glide","q","delay","vol","smooth"];
-for (const name of Object.keys(PRESETS)) $("preset").add(new Option(name));
-for (const name of Object.keys(SCALES)) $("scale").add(new Option(name));
-function readControls() {
-  S.wave = $("wave").value; S.scale = $("scale").value;
-  S.octave = +$("octave").value; S.glide = +$("glide").value; S.q = +$("q").value;
-  S.delay = +$("delay").value; S.vol = +$("vol").value; S.smooth = +$("smooth").value;
-  $("octaveV").textContent = S.octave; $("glideV").textContent = S.glide.toFixed(2);
-  $("qV").textContent = S.q.toFixed(1); $("delayV").textContent = S.delay.toFixed(2);
-  $("volV").textContent = S.vol.toFixed(2); $("smoothV").textContent = S.smooth.toFixed(2);
-  applySynthSettings();
+const hands = new Hands(stage, { onMove() {}, onPinch, onDrop(h) { h.ui = false; }, onLost(h) { if (h === lead) lead = null; if (h === other) other = null; gone = true; } });
+const session = makeSession({ page: "air", hands, ensureAudio, tips: "Raise an open hand to play. Close it to stop the sound." });
+let A = null, synth = null, back = null, building = null;
+function ensureAudio() {
+  building ||= (async () => { A = makeAudio({ volume: S.vol, room: S.room, roomSeconds: 2.8, roomDark: .7 }); synth = new AirSynth(A); synth.use(instrument); synth.setEcho(S.echo); back = new Backing(A); if (backing !== "Off") setBacking(backing); })()
+    .catch(e => { building = null; session.status(e.message, "err"); throw e; });
+  return building.then(async () => { if (A.ctx.state === "suspended") await A.ctx.resume(); return A.ctx; });
 }
-function applyPreset(name) {
-  const p = PRESETS[name];
-  $("wave").value = p.wave; $("scale").value = p.scale; $("octave").value = p.octave;
-  $("glide").value = p.glide; $("q").value = p.q; $("delay").value = p.delay; $("vol").value = p.vol;
-  readControls();
+
+// ---------- which hand does what ----------
+let lead = null, other = null;                          // the right-most hand plays; the other adds harmony and echo
+function roles() {
+  const l = hands.list().sort((a, b) => b.palm.x - a.palm.x);
+  if (l.length >= 2) { if (lead !== l[0] && (!lead || !l.includes(lead) || l[0].palm.x - lead.palm.x > .12)) lead = l[0]; other = l.find(h => h !== lead); }
+  else { if (!lead || !l.includes(lead)) lead = l[0] || null; other = null; }
 }
-ctrls.forEach(id => $(id).addEventListener("input", readControls));
-$("preset").addEventListener("change", e => applyPreset(e.target.value));
+const onResult = hands.onResult.bind(hands);
+hands.onResult = (res, t) => { onResult(res, t); roles(); play(t); };       // sound follows the camera directly, not the screen's refresh
 
-// ---------- status ----------
-function status(msg, kind = "") { const el = $("status"); el.textContent = msg; el.className = kind; }
-
-// ---------- audio ----------
-let synth = null, audioOn = true;
-function buildSynth() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) { status("Web Audio is not supported in this browser.", "err"); return null; }
-  const ctx = new AC();
-  const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator();
-  osc1.frequency.value = osc2.frequency.value = 261.63; osc2.detune.value = 7;
-  const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 1200;
-  const amp = ctx.createGain(); amp.gain.value = 0;
-  const delay = ctx.createDelay(1); delay.delayTime.value = 0.32;
-  const fb = ctx.createGain(); fb.gain.value = 0.32;
-  const wet = ctx.createGain();
-  const master = ctx.createGain();
-  const lfo = ctx.createOscillator(); lfo.frequency.value = 5.6;
-  const lfoAmt = ctx.createGain(); lfoAmt.gain.value = 4;
-  osc1.connect(filter); osc2.connect(filter); filter.connect(amp);
-  amp.connect(master); amp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
-  master.connect(ctx.destination);
-  lfo.connect(lfoAmt); lfoAmt.connect(osc1.detune); lfoAmt.connect(osc2.detune);
-  osc1.start(); osc2.start(); lfo.start();
-  return { ctx, osc1, osc2, filter, amp, wet, master };
-}
-async function ensureAudio() {
-  if (!synth) synth = buildSynth();
-  if (synth && synth.ctx.state === "suspended") await synth.ctx.resume();
-  applySynthSettings();
-  return synth;
-}
-function applySynthSettings() {
-  if (!synth) return;
-  const t = synth.ctx.currentTime;
-  synth.osc1.type = synth.osc2.type = S.wave;
-  synth.filter.Q.setTargetAtTime(S.q, t, 0.05);
-  synth.master.gain.setTargetAtTime(audioOn ? S.vol * 0.9 : 0, t, 0.05);
-}
-$("audioBtn").addEventListener("click", async () => {
-  audioOn = !audioOn;
-  $("audioBtn").textContent = "Audio: " + (audioOn ? "on" : "off");
-  if (audioOn) await ensureAudio(); else applySynthSettings();
-});
-
-// ---------- hand tracking ----------
-const video = $("video"), canvas = $("overlay"), stage = $("stage");
-let stream = null, tracker = null;
-
-// Smoothed per-role hand state ("lead" = pitch/filter, "aux" = volume/echo).
-const hands = {
-  lead: { x: .5, y: .5, pinch: 1, seen: 0, pts: null },
-  aux:  { x: .5, y: .5, pinch: 1, seen: 0, pts: null },
-};
-const HOLD_MS = 350;           // keep a hand alive briefly when the tracker blinks
-const pointer = { x: .5, y: .5, active: false };
-
-async function startCamera() {
-  $("startBtn").disabled = true;
-  try { await ensureAudio(); } catch (e) { console.warn(e); }
-
-  try {
-    status("Asking for camera permission…");
-    stream = await openCamera(video);
-    stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
-    $("placeholder").hidden = true;
-    $("stopBtn").hidden = false;
-    status("Loading hand-tracking model…");
-    const lm = await loadLandmarker();
-    tracker = runTracker(video, lm, onResult);
-  } catch (e) {
-    console.error(e); status(e.message, "err"); $("startBtn").disabled = false; return;
+// ---------- from gesture to notes ----------
+let notes = [];                                         // every note on screen, low to high (MIDI)
+function layout() { const sc = SCALES[S.scale], base = 12 * (S.octave + 1) + S.root; notes = []; for (let o = 0; o < 2; o++) sc.forEach(i => notes.push(base + o * 12 + i)); notes.push(base + 24); }
+const yOf = i => mix(BOTTOM, TOP, notes.length > 1 ? i / (notes.length - 1) : .5);
+const now = { idx: 0, on: false, level: 0, bright: .5, harmony: 0, midi: 60, x: .5, y: .5 };
+const pointer = { down: false, x: .5, y: .5 };
+function play(t) {
+  let src = null, level = 0, target = 0, echo = S.echo;
+  if (pointer.down) { src = pointer; level = .85; }
+  else if (lead && !lead.ui && !menuOpen) {
+    lead.palmF ||= new PointFilter(2.2, 26); src = lead.palmF.next(lead.palm.x, lead.palm.y, t); lead.at = src;
+    level = lead.open < .14 ? 0 : Math.pow((lead.open - .14) / .86, .8);                // fist: silence. half open: soft. open: full
   }
-  status("Tracking. Hold a hand up, palm facing the camera.", "ok");
-  $("startBtn").textContent = "Camera on";
-}
-
-function stopCamera() {
-  tracker?.stop(); tracker = null; closeCamera(stream, video); stream = null;
-  $("placeholder").hidden = false; $("stopBtn").hidden = true;
-  $("startBtn").disabled = false; $("startBtn").textContent = "Start camera + audio";
-  hands.lead.seen = hands.aux.seen = 0;
-  status("Camera stopped. Mouse mode still works.");
-}
-$("startBtn").addEventListener("click", startCamera);
-$("stopBtn").addEventListener("click", stopCamera);
-
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.5);
-function handFeatures(lm) {
-  // Mirror x so the overlay matches the mirrored video (moving right = screen right).
-  const pts = lm.map(p => ({ x: 1 - p.x, y: p.y, z: p.z }));
-  // Pinch normalised by hand size, so it works near or far from the camera.
-  const size = dist(pts[0], pts[9]) || 1e-3;
-  const pinchRaw = dist(pts[4], pts[8]) / size;     // ~0.1 pinched … ~1.2 open
-  const pinch = clamp((pinchRaw - 0.15) / 0.85, 0, 1);
-  // Control point: between index knuckle and wrist-ish palm centre — steadier than a fingertip.
-  const cx = (pts[0].x + pts[5].x + pts[9].x + pts[17].x) / 4;
-  const cy = (pts[0].y + pts[5].y + pts[9].y + pts[17].y) / 4;
-  return { pts, x: cx, y: cy, pinch, pinchRaw };
-}
-function smoothInto(target, f, now) {
-  const a = target.seen && now - target.seen < HOLD_MS ? S.smooth : 0;   // snap on first sight
-  target.x = target.x * a + f.x * (1 - a);
-  target.y = target.y * a + f.y * (1 - a);
-  target.pinch = target.pinch * a + f.pinch * (1 - a);
-  target.pinchRaw = f.pinchRaw;
-  if (target.pts && a) target.pts = f.pts.map((p, i) => ({ x: target.pts[i].x * a + p.x * (1 - a), y: target.pts[i].y * a + p.y * (1 - a), z: p.z }));
-  else target.pts = f.pts;
-  target.seen = now;
-}
-
-function onResult(res, now) {           // one tracker result per camera frame
-  const found = (res.landmarks || []).map(handFeatures);
-  // Assign roles by screen position (more reliable than handedness labels when mirrored).
-  if (found.length === 1) {
-    smoothInto(hands.lead, found[0], now);
-  } else if (found.length >= 2) {
-    found.sort((a, b) => b.x - a.x);                     // right-most on screen leads
-    smoothInto(hands.lead, found[0], now);
-    smoothInto(hands.aux, found[1], now);
+  if (other && !menuOpen) { other.palmF ||= new PointFilter(1.5, 14); const p = other.palmF.next(other.palm.x, other.palm.y, t); other.at = p; target = clamp((.86 - p.y) / .6, 0, 1) * 3; echo = Math.max(S.echo, .62 * other.open); }
+  now.harmony = target;
+  if (src) {
+    const pos = clamp((BOTTOM - src.y) / (BOTTOM - TOP), 0, 1) * (notes.length - 1);
+    if (Math.abs(pos - now.idx) > .62 || !now.on) now.idx = clamp(Math.round(pos), 0, notes.length - 1);     // a little stickiness, so a note doesn't flutter on the edge
+    const lo = Math.floor(pos), exact = mix(notes[lo], notes[Math.min(lo + 1, notes.length - 1)], pos - lo);
+    now.midi = mix(notes[now.idx], exact, Math.pow(S.slide, 1.5)); now.x = src.x; now.y = src.y; now.bright = clamp((src.x - .08) / .84, 0, 1);
   }
+  const was = now.on; now.on = level > .02; now.level = level;
+  if (!synth || A.ctx.state !== "running") return;
+  const n = SCALES[S.scale].length, up = d => notes[now.idx + d] ?? notes[notes.length - 1] + 12;
+  // harmonies stay in the scale: a third, a fifth, then an octave, each fading in as the other hand rises
+  const thirds = n >= 7 ? [2, 4] : [2, 3], chord = [now.midi, up(thirds[0]), up(thirds[1]), now.midi + 12];
+  const gains = [1, clamp(target, 0, 1) * .62, clamp(target - 1, 0, 1) * .55, clamp(target - 2, 0, 1) * .45];
+  synth.setEcho(echo);
+  if (INSTRUMENTS[instrument].struck) {
+    if (now.on && (!was || now.idx !== now.struck)) chord.forEach((m, i) => { if (gains[i] > .1) synth.strike(noteHz(Math.round(m)), level * gains[i], now.bright); });
+    now.struck = now.on ? now.idx : -1;
+  } else synth.play(chord.map((m, i) => ({ hz: noteHz(m), level: level * gains[i] })), now.bright, .008 + S.slide * .09);
 }
 
-// ---------- mouse / touch fallback ----------
-function setPointer(e) {
-  const r = stage.getBoundingClientRect();
-  pointer.x = clamp((e.clientX - r.left) / r.width, 0, 1);
-  pointer.y = clamp((e.clientY - r.top) / r.height, 0, 1);
+// ---------- controls ----------
+function choose(name) { instrument = name; synth?.use(name); $("about").textContent = INSTRUMENTS[name].about + "."; document.querySelectorAll("#instruments .btn").forEach(b => b.classList.toggle("on", b.dataset.name === name)); try { localStorage.setItem("airInstrument", name); } catch {} play(performance.now()); }
+const stepInstrument = d => choose(INSTRUMENT_NAMES[(INSTRUMENT_NAMES.indexOf(instrument) + d + INSTRUMENT_NAMES.length) % INSTRUMENT_NAMES.length]);
+function setBacking(k) { backing = k; document.querySelectorAll("#backings .btn").forEach(b => b.classList.toggle("on", b.dataset.name === k)); back?.set(k, 48 + S.root - (S.root > 6 ? 12 : 0), !SCALES[S.scale].includes(4)); if (k !== "Off") ensureAudio().catch(() => {}); }
+const bar = () => layoutBar([{ id: "prev", label: "◀", w: .045 }, { id: "pick", label: instrument, w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 }, { gap: .012 }, { id: "backing", label: `Backing: ${backing.toLowerCase()}`, w: .16, on: backing !== "Off" }], [fullscreenButton()]);
+const tiles = () => gridTiles(INSTRUMENT_NAMES, 4, { x0: .05, x1: .95, y0: .24, y1: .9 });
+function press(p) {
+  if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) choose(t.name); return true; }
+  const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
+  ({ prev: () => stepInstrument(-1), next: () => stepInstrument(1), pick: () => { menuOpen = true; }, backing: () => setBacking(BACKINGS[(BACKINGS.indexOf(backing) + 1) % 3]), fs: session.fullscreen })[b.id]?.(); return true;
 }
-stage.addEventListener("pointerdown", async e => { stage.setPointerCapture(e.pointerId); setPointer(e); pointer.active = true; await ensureAudio(); });
-stage.addEventListener("pointermove", e => { if (pointer.active) setPointer(e); });
-["pointerup","pointercancel"].forEach(t => stage.addEventListener(t, () => pointer.active = false));
+function onPinch(h) { h.ui = press(h.aim); }
+const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+stage.addEventListener("pointerdown", async e => { const p = at(e); stage.setPointerCapture(e.pointerId); const ready = ensureAudio().catch(() => {}); if (press(p)) return; Object.assign(pointer, p, { down: true, hover: true }); await ready; play(performance.now()); });
+stage.addEventListener("pointermove", e => { Object.assign(pointer, at(e), { hover: true }); if (pointer.down) play(performance.now()); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { pointer.down = false; play(performance.now()); });
+stage.addEventListener("pointerleave", () => { pointer.hover = false; });
+["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].forEach((n, i) => $("root").add(new Option(n, i))); Object.keys(SCALES).forEach(n => $("scale").add(new Option(n)));
+function read() { Object.assign(S, { root: +$("root").value, scale: $("scale").value, octave: +$("octave").value, slide: +$("slide").value, vol: +$("vol").value, room: +$("verb").value, echo: +$("echo").value }); layout(); A?.setVolume(S.vol); A?.setRoom(S.room); synth?.setEcho(S.echo); }
+for (const id of ["octave", "slide", "vol", "verb", "echo"]) $(id).addEventListener("input", read);
+for (const id of ["root", "scale"]) $(id).addEventListener("input", () => { read(); setBacking(backing); });
+const chips = (el, names, fn) => names.forEach(n => { const b = document.createElement("button"); b.className = "btn preset"; b.textContent = b.dataset.name = n; b.addEventListener("click", () => { ensureAudio().catch(() => {}); fn(n); }); $(el).append(b); });
+chips("instruments", INSTRUMENT_NAMES, choose); chips("backings", BACKINGS, setBacking);
 
-// ---------- main loop ----------
-let glideFreq = 261.63, lastUi = 0;
-function noteList() {
-  const sc = SCALES[S.scale], base = (S.octave + 1) * 12, out = [];
-  for (let o = 0; o < 2; o++) for (const iv of sc) out.push(base + o * 12 + iv);
-  out.push(base + 24);
-  return out;
+// ---------- drawing ----------
+let trail = [], wave = new Float32Array(1024), rings = [];
+const colour = i => rgbOf(hue(i % SCALES[S.scale].length));
+function draw(t) {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d"), zoom = clamp(W / 1000, .7, 1.9);
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const all = hands.list(), step = H * (BOTTOM - TOP) / (notes.length - 1), rgb = colour(now.idx);
+  for (let i = 0; i < notes.length; i++) {               // one soft lane per note
+    const y = yOf(i) * H, c = colour(i), on = now.on && i === now.idx, home = (notes[i] - S.root) % 12 === 0;
+    if (on) { const s = g.createLinearGradient(0, y - step / 2, 0, y + step / 2); s.addColorStop(0, `rgba(${c},0)`); s.addColorStop(.5, `rgba(${c},${.22 * now.level})`); s.addColorStop(1, `rgba(${c},0)`); g.fillStyle = s; g.fillRect(0, y - step / 2, W, step); }
+    g.strokeStyle = `rgba(${c},${on ? .7 : home ? .3 : .14})`; g.lineWidth = home ? 1.5 : 1; g.beginPath(); g.moveTo(44 * zoom, y); g.lineTo(W, y); g.stroke();
+    g.font = `600 ${Math.round(clamp(W * .013, 11, 20))}px ui-monospace, Menlo, monospace`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = `rgba(${c},${on ? 1 : .6})`; g.fillText(noteName(notes[i]), 8 * zoom, y);
+  }
+  // the melody drifts away from your hand like ink, thicker where it was louder
+  const yNote = m => { let i = 0; while (i < notes.length - 2 && notes[i + 1] <= m) i++; return clamp(mix(yOf(i), yOf(i + 1), (m - notes[i]) / (notes[i + 1] - notes[i])), .02, .99); };
+  const y0 = yNote(now.midi);
+  trail.push({ t, x: now.x, y: y0, l: now.level, c: rgb, h: now.harmony }); trail = trail.filter(p => t - p.t < 3200);
+  g.lineCap = "butt"; g.globalCompositeOperation = "lighter";
+  const px = p => (p.x - (t - p.t) / 1000 * .22) * W;
+  for (const [w, a] of [[17, .05], [8, .12], [2.6, .8]]) for (let i = 1; i < trail.length; i++) { const p = trail[i - 1], q = trail[i]; if (p.l < .02 || q.l < .02 || q.t - p.t > 200) continue; const fade = 1 - (t - q.t) / 3200; g.beginPath(); g.moveTo(px(p), p.y * H); g.lineTo(px(q), q.y * H); g.strokeStyle = `rgba(${q.c},${a * fade})`; g.lineWidth = w * zoom * (.35 + q.l); g.stroke(); }
+  if (now.on && synth) {                                 // the sound itself, as it leaves the speakers
+    synth.analyser.getFloatTimeDomainData(wave); let s = 0; for (let i = 1; i < 500; i++) if (wave[i - 1] < 0 && wave[i] >= 0) { s = i; break; }
+    const x0 = now.x * W, span = W - x0, y = y0 * H; g.beginPath();
+    for (let i = 0; i < 260; i++) { const k = i / 259, v = wave[s + i] || 0; const X = x0 + k * span, Y = y + v * step * 2.4 * Math.sin(Math.min(1, k * 6) * Math.PI / 2) * (1 - k * .75); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }
+    for (const [w, a] of [[7, .1], [2, .75]]) { g.strokeStyle = `rgba(${rgb},${a})`; g.lineWidth = w * zoom; g.stroke(); }
+    if (now.idx !== draw.last || !draw.on) rings.push({ t, x: now.x, y: y0, c: rgb });
+  }
+  draw.last = now.idx; draw.on = now.on; rings = rings.filter(r => t - r.t < 650);
+  for (const r of rings) { const k = (t - r.t) / 650; g.beginPath(); g.arc(r.x * W, r.y * H, (10 + 70 * Math.sqrt(k)) * zoom, 0, 7); g.strokeStyle = `rgba(${r.c},${(1 - k) * .7})`; g.lineWidth = 2.5 * zoom * (1 - k) + .5; g.stroke(); }
+  if (now.on) glow(g, now.x * W, y0 * H, (26 + 46 * now.level) * zoom, rgb, .55); g.globalCompositeOperation = "source-over";
+
+  const free = all.filter(h => h.aim.y < .14 || menuOpen);
+  for (const h of all) drawHand(g, h, W, H, { color: h === lead ? rgb : T.blueRGB, dots: free.includes(h) ? [] : [h.at || h.palm], pinchRing: free.includes(h) });
+  if (other?.at) { g.font = `600 ${Math.round(14 * zoom)}px system-ui`; g.textAlign = "center"; g.fillStyle = `rgba(${T.inkRGB},.9)`; g.fillText(["Raise for harmony", "+ third", "+ fifth", "+ octave"][Math.ceil(now.harmony - .15)] || "", other.at.x * W, other.at.y * H - 30 * zoom); }
+  const pts = [...free.map(h => h.aim), ...(pointer.hover ? [pointer] : [])];
+  drawBar(g, bar(), pts, W, H);
+  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch an instrument", titleY: .17, current: instrument, drawTile(g, t, { x, y, w, h, hot, cur }) { g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .42); g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .011, 10, 17))}px system-ui`; g.fillText(INSTRUMENTS[t.name].about, x + w / 2, y + h * .64, w * .92); } });
+  drawToast(g, session.toast(), W, H);
 }
-function frame(now) {
-  requestAnimationFrame(frame);
+function frame() { requestAnimationFrame(frame); const t = performance.now(); hands.prune(t); if (gone) { gone = false; roles(); play(t); } draw(t); }
 
-  const leadLive = stream && hands.lead.seen && now - hands.lead.seen < HOLD_MS;
-  const auxLive  = stream && hands.aux.seen  && now - hands.aux.seen  < HOLD_MS;
-  const playing = leadLive || pointer.active;
-
-  // Map control (y = pitch, x/pinch = filter). Use margins so you don't have to reach the frame edge.
-  const y = leadLive ? hands.lead.y : pointer.y;
-  const notes = noteList();
-  const pitchPos = clamp((0.88 - y) / 0.76, 0, 1);
-  const idx = clamp(Math.round(pitchPos * (notes.length - 1)), 0, notes.length - 1);
-  const midi = notes[idx];
-  const target = midiToHz(midi);
-  const k = clamp(0.35 - S.glide * 0.31, 0.04, 0.35);
-  glideFreq += (target - glideFreq) * k;
-
-  const open = leadLive ? hands.lead.pinch : pointer.x;          // 0 closed … 1 open
-  const cutoff = 250 * Math.pow(48, open);                         // 250 Hz … 12 kHz
-  const vol = auxLive ? clamp((0.9 - hands.aux.y) / 0.7, 0.05, 1) : 1;
-  const echo = auxLive ? clamp(0.8 * (1 - hands.aux.pinch), 0, 0.8) : S.delay;
-
-  if (synth && synth.ctx.state === "running") {
-    const t = synth.ctx.currentTime;
-    synth.osc1.frequency.setTargetAtTime(glideFreq, t, 0.015);
-    synth.osc2.frequency.setTargetAtTime(glideFreq, t, 0.015);
-    synth.filter.frequency.setTargetAtTime(cutoff, t, 0.03);
-    synth.wet.gain.setTargetAtTime(echo, t, 0.08);
-    synth.amp.gain.setTargetAtTime(playing ? 0.5 * vol : 0, t, playing ? 0.03 : 0.15);
-  }
-
-  if (now - lastUi > 66) {
-    lastUi = now;
-    $("rNote").textContent = playing ? midiName(midi) : "—";
-    $("rFreq").textContent = playing ? glideFreq.toFixed(0) : "—";
-    $("rCut").textContent = playing ? (cutoff >= 1000 ? (cutoff / 1000).toFixed(1) + "k" : cutoff.toFixed(0)) : "—";
-    $("rHands").textContent = (leadLive ? 1 : 0) + (auxLive ? 1 : 0);
-    $("rVol").textContent = Math.round(vol * 100) + "%";
-    $("rFps").textContent = stream ? (tracker?.stats.fps ?? 0) : "—";
-  }
-  draw(notes, idx, playing, leadLive, auxLive, cutoff);
-}
-
-// ---------- overlay ----------
-const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-function draw(notes, idx, playing, leadLive, auxLive) {
-  const dpr = window.devicePixelRatio || 1;
-  const W = stage.clientWidth, H = stage.clientHeight;
-  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  }
-  const g = canvas.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-
-  // Pitch lanes: same mapping as the audio (y 0.88 bottom … 0.12 top).
-  g.font = "600 11px ui-monospace, Menlo, monospace";
-  for (let i = 0; i < notes.length; i++) {
-    const ly = (0.88 - (i / (notes.length - 1)) * 0.76) * H;
-    const hot = playing && i === idx;
-    g.strokeStyle = hot ? `rgba(${T.accentRGB},.85)` : "rgba(255,255,255,.08)";
-    g.lineWidth = hot ? 2 : 1;
-    g.beginPath(); g.moveTo(0, ly); g.lineTo(W, ly); g.stroke();
-    g.fillStyle = hot ? T.accent : "rgba(255,255,255,.35)";
-    g.fillText(midiName(notes[i]), 8, ly - 4);
-  }
-
-  const drawHand = (h, color, label) => {
-    const P = h.pts.map(p => ({ x: p.x * W, y: p.y * H }));
-    g.strokeStyle = color; g.lineWidth = 3; g.lineCap = "round";
-    for (const [a, b] of BONES) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
-    g.fillStyle = T.ink;
-    for (const p of P) { g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.fill(); }
-    const pinched = h.pinch < 0.2;
-    g.strokeStyle = pinched ? T.accent : T.rose; g.lineWidth = 2; g.setLineDash([4, 4]);
-    g.beginPath(); g.moveTo(P[4].x, P[4].y); g.lineTo(P[8].x, P[8].y); g.stroke(); g.setLineDash([]);
-    g.fillStyle = color; g.beginPath(); g.arc(h.x * W, h.y * H, 9, 0, Math.PI * 2); g.fill();
-    g.fillStyle = color; g.font = "600 12px ui-monospace, Menlo, monospace";
-    g.fillText(`${label} · ${pinched ? "PINCHED" : "pinch " + Math.round(h.pinch * 100) + "%"}`, h.x * W + 14, h.y * H - 14);
-  };
-  if (leadLive && hands.lead.pts) drawHand(hands.lead, T.accent, "PITCH/FILTER");
-  if (auxLive && hands.aux.pts) drawHand(hands.aux, T.blue, "VOL/ECHO");
-  if (pointer.active && !leadLive) {
-    g.fillStyle = T.rose; g.beginPath(); g.arc(pointer.x * W, pointer.y * H, 12, 0, Math.PI * 2); g.fill();
-  }
-}
-
-applyPreset("Airy Pad");
-requestAnimationFrame(frame);
+$("scale").value = "Major pentatonic"; read();
+let saved; try { saved = localStorage.getItem("airInstrument"); } catch {}
+choose(INSTRUMENTS[saved] ? saved : "Strings"); setBacking("Off"); requestAnimationFrame(frame);
+window.__air = { hands, now, choose, setBacking, ensureAudio, audio: () => A, synth: () => synth, pointer, play, bar, tiles, instrument: () => instrument, session, notes: () => notes };
 </script>
 </body>
 </html>

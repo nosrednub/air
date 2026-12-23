@@ -29,7 +29,7 @@ export function layoutBar(left, right = []) {
   for (const it of [...right].reverse()) { items.push({ ...it, x0: xr - it.w, y0, x1: xr, y1 }); xr -= it.w + .008; }
   return items;
 }
-export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full screen" : "⛶ Full screen", w: .158 });
+export const fullscreenButton = () => ({ id: "fs", label: isFull() ? "Exit full screen" : "Full screen", w: .158 });
 
 /** aims: points (view fractions) of open hands / the mouse, used for hover highlights. */
 export function drawBar(g, items, aims, W, H) {

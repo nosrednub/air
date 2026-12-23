@@ -3,22 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play the Strings — Hand Tracking</title>
+<title>Play the Strings · Air Instruments</title>
+<meta name="description" content="Strum guitar chords in the air with your hand and a webcam.">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="wrap">
-  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html" class="on">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html">PLAY THE DRUMS</a></nav>
+  <nav class="mono"><a href="index.html">PLAY THE AIR</a><span class="sep">•</span><a href="strings.html" class="on" aria-current="page">PLAY THE STRINGS</a><span class="sep">•</span><a href="drums.html">PLAY THE DRUMS</a></nav>
   <header>
     <div>
       <h1>Play the strings.</h1>
-      <p class="sub">Pinch with both hands and pull apart to stretch a string between them. Sweep a finger across to strum.
-        Longer strings sound lower. Pinch and hold an end to stretch it while it rings.</p>
+      <p class="sub">Sweep your index finger through a chord to strum it. Faster is louder. Switch to Edit to move, stretch or make strings.</p>
     </div>
     <div class="row">
-      <button id="startBtn" class="btn primary">Start camera + audio</button>
+      <button id="startBtn" class="btn primary">Start camera</button>
       <button id="stopBtn" class="btn" hidden>Stop camera</button>
-      <button id="fsBtn" class="btn" title="Full screen (F)">⛶ Full screen</button>
+      <button id="modeBtn" class="btn" title="E">Edit strings</button>
+      <button id="fsBtn" class="btn" title="F">Full screen</button>
     </div>
   </header>
 
@@ -28,762 +29,399 @@
         <div class="stage" id="stage">
           <video id="video" playsinline muted></video>
           <canvas id="overlay"></canvas>
-          <div class="placeholder" id="placeholder"><span>Press <b>Start camera + audio</b> — or use the mouse: drag to make a string, move across it to strum.</span></div>
+          <div class="placeholder low" id="placeholder"><span>Start the camera, or sweep the mouse across a chord.</span></div>
         </div>
       </div>
-      <div id="status">Ready.</div>
-      <details>
-        <summary>Camera won't turn on?</summary>
-        <div class="help">
-          <p><b>1. Open it from localhost, not a file.</b> Use the <span class="mono">http://localhost</span> address this page was served from.</p>
-          <p><b>2. Allow the site.</b> Click the camera / lock icon in the address bar, set Camera to Allow, then reload.</p>
-          <p><b>3. Allow the browser in macOS.</b> System Settings → Privacy &amp; Security → Camera → turn on your browser, then quit and reopen it.</p>
-          <p><b>4. Close other apps</b> using the camera (Teams, Zoom, Photo Booth).</p>
-        </div>
-      </details>
+      <div id="status" role="status">Ready.</div>
     </div>
 
     <div class="card">
-      <h2>Gestures</h2>
+      <h2>How to play</h2>
       <ul class="gest">
-        <li><b>Grab</b> — pinch a string's <i>end</i>, its <i>centre dot</i>, a chord's <i>name</i> or a button: it grabs at once</li>
-        <li><b>Create</b> — grab with both hands in empty space, pull apart, release</li>
-        <li><b>Strum</b> — sweep a finger across strings (thumb-on-finger pick grip works too)</li>
-        <li><b>Stretch / move</b> — drag an end to stretch; drag the centre dot (or a chord's name) to move</li>
-        <li><b>Move a chord</b> — grab the chord's name</li>
-        <li><b>Delete</b> — squeeze a string shut (drag one end onto the other), or drop it in the 🗑 zone that appears at the bottom</li>
-        <li class="help">Anywhere else on a string, pinch and hold a moment (a ring fills) — so strumming never grabs by accident.</li>
-        <li><b>Buttons in the view</b> — grab them: ◀ ▶ chord sets, Undo, Clear, Snap, Full screen</li>
-        <li class="help">Keys: F full screen · ⌘Z / Ctrl+Z undo. Mouse: drag to create or move, move across to strum, double-click to delete.</li>
+        <li><b>Strum</b> Sweep your index finger through a chord, up or down.</li>
+        <li><b>Buttons in the view</b> Pinch thumb and finger on them.</li>
+      </ul>
+      <h2>In Edit mode</h2>
+      <ul class="gest">
+        <li><b>Stretch</b> Pinch the end of a string and drag.</li>
+        <li><b>Move</b> Pinch the middle of a string, or a chord's name.</li>
+        <li><b>Make</b> Pinch in empty space and pull. One hand or two.</li>
+        <li><b>Delete</b> Drop it in the zone at the bottom.</li>
+        <li class="help">Strumming can't grab a string in Play mode, and a string can't sound by accident in Edit mode. Keys: E edit, F full screen, ⌘Z or Ctrl+Z undo.</li>
       </ul>
       <div class="row">
         <button id="undoBtn" class="btn">Undo</button>
         <button id="clearBtn" class="btn">Clear all</button>
       </div>
-      <label class="check"><input type="checkbox" id="snap"> Snap pitch to nearest note</label>
-      <label for="vol">Volume: <span id="volV" class="mono"></span></label>
-      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
-      <label for="verb">Room: <span id="verbV" class="mono"></span></label>
-      <input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25">
-      <label for="sustain">Sustain: <span id="sustainV" class="mono"></span></label>
-      <input id="sustain" type="range" min="0.3" max="3" step="0.05" value="1">
-      <label for="sens">Strum sensitivity: <span id="sensV" class="mono"></span></label>
-      <input id="sens" type="range" min="0.5" max="2" step="0.05" value="1">
-      <div class="dyn" title="How hard the last strum was"><span>Last strum</span><div class="meter"><i id="dynBar"></i></div><span class="mono" id="dynMark">—</span></div>
-      <h2 style="margin-top:18px">Chord sets</h2>
+      <h2 class="gap">Chord sets</h2>
       <div class="row" id="presets"></div>
-      <h2 style="margin-top:18px">Strings</h2>
-      <div id="list" class="mono"></div>
+      <h2 class="gap">Sound</h2>
+      <label for="vol">Volume</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+      <label for="verb">Room</label><input id="verb" type="range" min="0" max="0.8" step="0.01" value="0.25">
+      <label for="sustain">Sustain</label><input id="sustain" type="range" min="0.15" max="2" step="0.05" value="1">
+      <label for="sens">Strum sensitivity</label><input id="sens" type="range" min="0.5" max="2" step="0.05" value="1">
+      <label class="check"><input type="checkbox" id="snap"> Snap new strings to the nearest note</label>
+      <h2 class="gap">Response</h2>
+      <div id="latency" class="help">Start the camera to measure.</div>
+      <details>
+        <summary>Help tune the tracking</summary>
+        <p class="help">Records 10 seconds of hand positions (numbers only, never video) to a file on your computer.</p>
+        <label for="recLabel">What will you do?</label><input id="recLabel" type="text" placeholder="strum G ten times">
+        <button id="recBtn" class="btn preset">Record 10 seconds</button>
+      </details>
     </div>
   </div>
 </div>
 
-<script>
-  // The pages load shared code from ./js, which browsers block for pages opened as files.
-  if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => {
-    const el = document.getElementById("status");
-    if (el) { el.className = "err"; el.textContent = "This page is open as a file, so it can't load its scripts or the camera. Open it from the local server instead: http://localhost:8765/" + location.pathname.split("/").pop(); }
-  });
-</script>
+<script>if (location.protocol === "file:") addEventListener("DOMContentLoaded", () => { const s = document.getElementById("status"); s.className = "err"; s.textContent = "Opened as a file, this page can't load its scripts. Run python3 serve.py in this folder and open http://localhost:8765"; });</script>
 <script type="module">
 import { T, hue, rgbOf } from "./js/theme.js";
-import { Hands, TUNE, clamp, loadLandmarker, openCamera, closeCamera, runTracker, drawHands, cameraFps } from "./js/hands.js";
-import { BAR, isFull, hitRect, toggleFullscreen, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, makeStatus, drawToast, makeHistory } from "./js/ui.js";
-
-// ---------- tuning ----------
-const F_REF = 82.41;          // default: a string the full width of the view plays E2; half as long = one octave up
-const MIN_LEN = 0.05;         // shortest string, in view widths
-const GRAB_END = 0.05;        // pinch within this of a string end grabs the end
-const GRAB_BODY = 0.035;      // …within this of the string grabs the whole string
-const GRAB_LABEL = 0.035;     // …within this of a chord's name grabs the whole chord
-const GRAB_MID = 0.04;        // …within this of a loose string's centre handle moves the string
-const REARM = 0.02;           // after a pluck, fingers must clear the string by this much to pluck it again
-const TURNAROUND_MS = 250;    // …or reverse direction after this long
-const STRUM_TIPS = [8, 12];   // index and middle fingertips both strum
-const REF_HAND = 0.085;       // typical hand size (wrist → middle knuckle) in view widths; strum speeds are scaled to it
-const TRASH = { x0: .36, x1: .64, y0: .84 };   // drop zone, bottom-centre: reachable without leaving the camera's view
-const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+import { Hands, clamp, mix, drawHand, glow } from "./js/hands.js";
+import { makeSession } from "./js/session.js";
+import { makeAudio, noteHz, hzNote, noteName } from "./js/audio.js";
+import { hitRect, layoutBar, fullscreenButton, drawBar, gridTiles, drawMenu, drawToast, makeHistory } from "./js/ui.js";
 
 const $ = id => document.getElementById(id);
-const hzToMidi = f => 69 + 12 * Math.log2(f / 440);
-const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
-const noteName = f => { const m = Math.round(hzToMidi(f)); return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
-const st = makeStatus($("status")), status = st.set;
+const canvas = $("overlay"), stage = $("stage");
+const FULL = 82.41;                 // a string as wide as the view plays E2; half as long is an octave up
+const MIN_LEN = .06, REF_HAND = .085;
+const TRASH = { x0: .36, x1: .64, y0: .86 };
 
-const video = $("video"), canvas = $("overlay"), stage = $("stage"), stageWrap = $("stageWrap");
-const hands = new Hands(stage, {
-  tips: STRUM_TIPS, holdPathWhileClosing: true, isPaused: () => menuOpen,
-  onPinchStart, onPinchMove, onPinchEnd, onRelease, onMotion: (h, now) => tryStrum(h, now),
-  // Both hands pinching together is a deliberate "make a string" gesture: no hold-still wait.
-  quickPinch: (h, now, p) =>
-    hands.tracked().some(o => o !== h && (o.pinched ? o.grab?.type === "free" : o.pr < TUNE.PINCH_ON)) ? "pair"
-    : quickTarget(p) ? "target" : false,
-});
-const ar = () => hands.ar();
-const dU = (p, q) => hands.dU(p, q);
+const hands = new Hands(stage, { onMove, onPinch, onDrag, onDrop, onLost });
+const session = makeSession({ page: "strings", hands, ensureAudio, tips: "Sweep your index finger through a chord to strum it." });
+const status = session.status, ar = () => hands.ar(), dist = (p, q) => hands.dist(p, q);
 
-// ---------- settings ----------
-const S = { snap: false, vol: .8, verb: .25, sustain: 1, sens: 1 };
-function readControls() {
-  S.snap = $("snap").checked; S.vol = +$("vol").value; S.verb = +$("verb").value; S.sustain = +$("sustain").value; S.sens = +$("sens").value;
-  $("sensV").textContent = S.sens.toFixed(2) + "×";
-  $("volV").textContent = S.vol.toFixed(2); $("verbV").textContent = S.verb.toFixed(2); $("sustainV").textContent = S.sustain.toFixed(2) + "×";
-  if (audio) { const t = audio.ctx.currentTime; audio.master.gain.setTargetAtTime(S.vol, t, .05); audio.wet.gain.setTargetAtTime(S.verb, t, .05); }
-  strings.forEach(retune);
+// ---------- strings ----------
+let strings = [], nextId = 1, full = FULL, preset = null, mode = "play", menuOpen = false;
+const S = {};
+const snapshot = () => JSON.stringify({ v: 3, full, preset, strings: strings.map(({ a, b, gid, chord }) => ({ a, b, gid, chord })) });
+const save = () => { try { localStorage.setItem("airStrings", snapshot()); } catch {} };
+function apply(json) {
+  const o = JSON.parse(json || "null"); if (!o?.strings) return false;
+  if (o.v !== 3 && o.preset && SETS[rename(o.preset)]) { loadSet(rename(o.preset), true); return true; }   // older save: same set, new tuning
+  strings.forEach(s => damp(s)); strings = []; full = o.full || o.fref || FULL; preset = o.preset || null;
+  o.strings.forEach(s => add(s.a, s.b, s.gid, s.chord));
+  nextGid = 1 + Math.max(0, ...strings.map(s => +String(s.gid || "0").replace(/\D/g, "") || 0));
+  return true;
 }
-["snap","vol","verb","sustain","sens"].forEach(id => $(id).addEventListener("input", readControls));
+const history = makeHistory({ snapshot, apply, save, status });
+let nextGid = 1;
+function add(a, b, gid, chord) { const s = { id: nextId++, a: { ...a }, b: { ...b }, gid, chord, side: {}, vib: null }; strings.push(s); return s; }
+function remove(list) { list.forEach(damp); strings = strings.filter(s => !list.includes(s)); if (!strings.length) preset = null; }
+const len = s => dist(s.a, s.b);
+const hz = s => { const f = clamp(full / Math.max(len(s), .02), 40, 1400); return S.snap && !s.gid ? noteHz(Math.round(hzNote(f))) : f; };
+const mid = s => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
 
-// ---------- strings, persistence, undo ----------
-let strings = [], nextId = 1;
-let fref = F_REF;             // pitch × length constant; compact chord sets lower it so more chords fit
-let currentPreset = null;
-const snapshot = () => JSON.stringify({ v: 2, fref, preset: currentPreset, strings: strings.map(s => ({ a: s.a, b: s.b, gid: s.gid, chord: s.chord })) });
-function save() { localStorage.setItem("airStrings", snapshot()); }
-function applySnapshot(json) {
-  let o = JSON.parse(json || "null");
-  if (Array.isArray(o)) o = { fref: F_REF, strings: o };              // old save format
-  if (!o) return;
-  [...strings].forEach(s => removeString(s, false));
-  fref = o.fref || F_REF; currentPreset = o.preset || null;
-  (o.strings || []).forEach(x => addString(x.a, x.b, false, x.gid, x.chord));
-}
-function load() { try { applySnapshot(localStorage.getItem("airStrings")); } catch (e) { console.warn(e); } }
-const history = makeHistory({ snapshot, apply: applySnapshot, save, status });
-const undo = history.undo, checkpoint = history.checkpoint;
-function addString(a, b, persist = true, gid, chord) {
-  const s = { id: nextId++, a: { ...a }, b: { ...b }, voices: [], vib: null, strum: {}, gid, chord };
-  strings.push(s); if (persist) save(); return s;
-}
-function removeString(s, persist = true) {
-  if (audio) s.voices.forEach(v => { try { v.out.gain.setTargetAtTime(0, audio.ctx.currentTime, .03); v.src.stop(audio.ctx.currentTime + .2); } catch {} });
-  strings = strings.filter(x => x !== s); if (persist) save();
-}
-function clearAll() {
-  if (!strings.length) return;
-  checkpoint(); [...strings].forEach(s => removeString(s, false));
-  fref = F_REF; currentPreset = null; save(); status("Cleared. Undo brings them back.");
-}
-const lenOf = s => dU(s.a, s.b);
-function freqOf(s) {
-  let f = clamp(fref / Math.max(lenOf(s), .02), 50, 1800);
-  if (S.snap) f = midiToHz(Math.round(hzToMidi(f)));
-  return f;
-}
-const hueOf = f => ((hzToMidi(f) % 12 + 12) % 12) * 30;
-const PC_HUE = [0, 5, 1, 6, 2, 3, 7, 4, 0, 5, 1, 6];                   // pitch class → one of the soft hues
-const noteColor = f => hue(PC_HUE[((Math.round(hzToMidi(f)) % 12) + 12) % 12]);
-
-// ---------- chord sets ----------
-// Each chord is a stack of parallel strings, longest (lowest) on top, so one downward sweep strums low → high
-// like a guitar. Voicings sit between D4 and G5. Chords are listed in reading order (row by row).
-const CHORD_PRESETS = {
-  "Pop · C G Am F":       [["C",[64,67,72,76]],["G",[62,67,71,74]],["Am",[64,69,72,76]],["F",[65,69,72,77]],["Em",[64,67,71,76]],["Dm",[62,65,69,74]]],
-  "Folk · G C D Em":      [["G",[62,67,71,74,79]],["C",[64,67,72,76]],["D",[62,66,69,74]],["Em",[64,67,71,76]],["Am",[64,69,72,76]],["D7",[62,66,69,72]]],
-  "Epic minor · Am":      [["Am",[64,69,72,76]],["F",[65,69,72,77]],["C",[64,67,72,76]],["G",[62,67,71,74]],["Dm",[62,65,69,74]],["E",[64,68,71,76]]],
-  "Blues · A7 D7 E7":     [["A7",[64,67,69,73]],["D7",[62,66,69,72,74]],["E7",[64,68,71,74,76]]],
-  "Jazz · ii–V–I in C":   [["Dm7",[62,65,69,72]],["G7",[62,65,67,71]],["Cmaj7",[64,67,71,72]],["Am7",[64,67,69,72]],["Fmaj7",[64,65,69,72]],["E7",[62,64,68,71]]],
-  "Pop full · 12 in C":   [["C",[64,67,72,76]],["G",[62,67,71,74]],["Am",[64,69,72,76]],["F",[65,69,72,77]],
-                           ["Em",[64,67,71,76]],["Dm",[62,65,69,74]],["G7",[62,65,67,71]],["E7",[62,64,68,71]],
-                           ["A7",[64,67,69,73]],["D7",[62,66,69,72]],["Fm",[65,68,72,77]],["Bb",[62,65,70,74]]],
-  "Folk full · 8 in G":   [["G",[62,67,71,74,79]],["C",[64,67,72,76]],["D",[62,66,69,74]],["Em",[64,67,71,76]],
-                           ["Am",[64,69,72,76]],["Bm",[62,66,71,74]],["D7",[62,66,69,72]],["Cadd9",[64,67,72,74]]],
-  "Epic full · 8 in Am":  [["Am",[64,69,72,76]],["F",[65,69,72,77]],["C",[64,67,72,76]],["G",[62,67,71,74]],
-                           ["Dm",[62,65,69,74]],["E",[64,68,71,76]],["Em",[64,67,71,76]],["E7",[62,64,68,71]]],
-  "Jazz full · 12 in C":  [["Cmaj7",[64,67,71,72]],["Dm7",[62,65,69,72]],["Em7",[62,64,67,71]],["Fmaj7",[64,65,69,72]],
-                           ["G7",[62,65,67,71]],["Am7",[64,67,69,72]],["Bm7b5",[62,65,69,71]],["A7",[64,67,69,73]],
-                           ["D7",[62,66,69,72]],["E7",[62,64,68,71]],["C6",[64,67,69,72]],["Fm6",[62,65,68,72]]],
+// Guitar voicings, low string on top so a downstroke runs low to high. MIDI notes; 45 = the open A string.
+const V = {
+  C: [48,52,55,60,64], G: [47,50,55,59,67], Am: [45,52,57,60,64], F: [48,53,57,60,65], Em: [47,52,55,59,64], Dm: [45,50,57,62,65], D: [45,50,57,62,66], E: [47,52,56,59,64], A: [45,52,57,61,64],
+  Bm: [47,54,59,62,66], Bb: [46,53,58,62,65], Fm: [48,53,56,60,65], D7: [45,50,57,60,66], A7: [45,52,55,61,64], E7: [47,52,56,62,64], G7: [47,50,55,59,65], Cadd9: [48,52,55,62,64],
+  Dm7: [45,50,57,60,65], Cmaj7: [48,52,55,59,64], Am7: [45,52,55,60,64], Fmaj7: [48,53,57,60,64], Em7: [47,52,55,62,64], Bm7b5: [47,50,57,62,65], C6: [48,52,57,60,64], Fm6: [48,53,56,62,65],
 };
-const PRESET_NAMES = Object.keys(CHORD_PRESETS);
-function layoutFor(n) {
-  if (n <= 3) return { cols: n, tops: [.42], gap: .055 };
-  if (n <= 6) return { cols: 3, tops: [.22, .6], gap: .055 };
-  if (n <= 8) return { cols: 4, tops: [.22, .6], gap: .055 };
-  return { cols: 4, tops: [.19, .45, .71], gap: .04 };
-}
-function loadPreset(name) {
-  const chords = CHORD_PRESETS[name]; if (!chords) return;
-  if (strings.length) checkpoint();                  // no confirm: Undo brings the old layout back
-  [...strings].forEach(s => removeString(s, false));
-  const L = layoutFor(chords.length);
-  // Shorten every string by the same factor if the lowest chord note wouldn't fit its column.
-  const lowest = Math.min(...chords.flatMap(([, n]) => n));
-  fref = Math.min(F_REF, (1 / L.cols) * (L.cols > 3 ? .76 : .84) * midiToHz(lowest));   // leave room for the box at the edges
-  chords.forEach(([chord, notes], i) => {
-    const cx = ((i % L.cols) + .5) / L.cols, top = L.tops[Math.floor(i / L.cols)], gid = "g" + nextId;
-    [...notes].sort((a, b) => a - b).forEach((m, k) => {
-      const len = fref / midiToHz(m), y = top + k * L.gap;       // horizontal → length = width units exactly
-      addString({ x: cx - len / 2, y }, { x: cx + len / 2, y }, false, gid, chord);
-    });
+const SETS = {
+  "Pop": "C G Am F", "Folk": "G C D Em", "Ballad": "C G Am F Em Dm", "Epic": "Am F C G Dm E", "Blues": "A7 D7 E7", "Jazz": "Dm7 G7 Cmaj7 Am7 Fmaj7 E7",
+  "Folk, 8 chords": "G C D Em Am Bm D7 Cadd9", "Pop, 12 chords": "C G Am F Em Dm G7 E7 A7 D7 Fm Bb", "Jazz, 12 chords": "Cmaj7 Dm7 Em7 Fmaj7 G7 Am7 Bm7b5 A7 D7 E7 C6 Fm6",
+};
+const SET_NAMES = Object.keys(SETS);
+const rename = n => /^Pop full/.test(n) ? "Pop, 12 chords" : /^Jazz full/.test(n) ? "Jazz, 12 chords" : /^Folk full/.test(n) ? "Folk, 8 chords" : /^Epic/.test(n) ? "Epic" : /^(Pop|Folk|Blues|Jazz)/.exec(n)?.[0] || n;
+function loadSet(name, quiet) {
+  const chords = SETS[name].split(" "), n = chords.length;
+  if (!quiet && strings.length) history.checkpoint();
+  strings.forEach(damp); strings = [];
+  const cols = n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
+  const gap = rows === 3 ? .036 : .052, tops = rows === 1 ? [.42] : rows === 2 ? [.23, .63] : [.195, .465, .735];
+  full = Math.min(FULL, Math.min(.36, .82 / cols) * noteHz(45));                // the lowest note just fits its column
+  chords.forEach((c, i) => {
+    const cx = (i % cols + .5) / cols, gid = "g" + nextGid++;
+    V[c].forEach((m, k) => { const w = full / noteHz(m), y = tops[Math.floor(i / cols)] + k * gap; add({ x: cx - w / 2, y }, { x: cx + w / 2, y }, gid, c); });
   });
-  currentPreset = name; save();
-  status(`${name}. Sweep down through a chord to strum it.`, "ok");
+  preset = name; save(); if (!quiet) status(`${name}: ${chords.join(", ")}.`, "ok");
 }
-function stepPreset(d) {
-  const i = PRESET_NAMES.indexOf(currentPreset);
-  loadPreset(PRESET_NAMES[((i < 0 ? (d > 0 ? -1 : 0) : i) + d + PRESET_NAMES.length) % PRESET_NAMES.length]);
-}
+const stepSet = d => loadSet(SET_NAMES[(SET_NAMES.indexOf(preset) + d + SET_NAMES.length) % SET_NAMES.length]);
+/** Chords on screen, with their box, name position and colour. */
 function groups() {
   const m = new Map();
-  for (const s of strings) if (s.gid) { if (!m.has(s.gid)) m.set(s.gid, { gid: s.gid, chord: s.chord, strings: [] }); m.get(s.gid).strings.push(s); }
+  for (const s of strings) if (s.gid) (m.get(s.gid) || m.set(s.gid, { gid: s.gid, chord: s.chord, strings: [] }).get(s.gid)).strings.push(s);
   let i = 0;
   for (const g of m.values()) {
-    g.color = hue(i++);
     const xs = g.strings.flatMap(s => [s.a.x, s.b.x]), ys = g.strings.flatMap(s => [s.a.y, s.b.y]);
-    g.box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-    g.label = { x: (g.box.x0 + g.box.x1) / 2, y: g.box.y0 - .065 };
+    g.color = hue(i++); g.widest = Math.max(...g.strings.map(len));
+    g.box = { x0: Math.min(...xs) - .02, x1: Math.max(...xs) + .02, y0: Math.min(...ys) - .03, y1: Math.max(...ys) + .03 };
+    g.label = { x: (g.box.x0 + g.box.x1) / 2, y: g.box.y0 - .032 };
   }
-  return [...m.values()];
+  return m;
 }
-const inBox = (p, b, pad = .03) => p.x > b.x0 - pad && p.x < b.x1 + pad && p.y > b.y0 - pad * 2 && p.y < b.y1 + pad * 2;
+const NOTE_HUE = [0, 5, 1, 6, 2, 3, 7, 4, 0, 5, 1, 6], noteHue = f => hue(NOTE_HUE[((Math.round(hzNote(f)) % 12) + 12) % 12]);
 
-// closest point on string, in view-width units
-function nearest(p, s) {
-  const r = ar(), ax = s.a.x, ay = s.a.y * r, bx = s.b.x, by = s.b.y * r, px = p.x, py = p.y * r;
-  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
-  const t = clamp(((px - ax) * dx + (py - ay) * dy) / L2, 0, 1);
-  return { t, d: Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) };
-}
-// did the finger move from p1 to p2 across the string? returns position along the string (0..1) or null
-function crossing(p1, p2, s) {
-  const r = ar();
-  const x1 = p1.x, y1 = p1.y * r, x2 = p2.x, y2 = p2.y * r, x3 = s.a.x, y3 = s.a.y * r, x4 = s.b.x, y4 = s.b.y * r;
-  const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-  if (Math.abs(den) < 1e-9) return null;
-  const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den;
-  const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den;
-  return t > 0 && t <= 1 && u > 0.02 && u < 0.98 ? u : null;   // t > 0: leaving a point that sits exactly on the string isn't a second crossing
-}
-
-// ---------- audio: Karplus–Strong plucked string ----------
-let audio = null;
-function buildAudio() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) { status("Web Audio is not supported in this browser.", "err"); return null; }
-  const ctx = new AC();
-  const bus = ctx.createGain();
-  const low = ctx.createBiquadFilter(); low.type = "peaking"; low.frequency.value = 120; low.gain.value = 4; low.Q.value = 1;
-  const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 2400; mid.gain.value = 2.5; mid.Q.value = .8;
-  const verb = ctx.createConvolver();
-  const len = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-  verb.buffer = ir;
-  const wet = ctx.createGain(); wet.gain.value = S.verb;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -8; comp.ratio.value = 2.5;   // gentle: keeps soft vs hard strums audible
-  const master = ctx.createGain(); master.gain.value = S.vol;
-  bus.connect(low); low.connect(mid); mid.connect(comp); mid.connect(verb); verb.connect(wet); wet.connect(comp);
-  comp.connect(master); master.connect(ctx.destination);
-  return { ctx, bus, wet, master };
-}
-async function ensureAudio() {
-  if (!audio) audio = buildAudio();
-  if (audio && audio.ctx.state === "suspended") await audio.ctx.resume();
-  return audio;
-}
-
-// Builds one pluck. Returns the sound plus its loudness envelope, which drives the string animation.
-function pluckBuffer(sr, f, pos, vel) {
-  const N = Math.max(4, Math.round(sr / f)), f0 = sr / N;      // whole-sample loop; playbackRate fixes the tuning
-  const tau = 2.4 * S.sustain * Math.pow(110 / f, .35);        // seconds to fall to 1/e — low strings ring longer
-  const loss = Math.exp(-1 / (f0 * tau));
-  const dur = Math.min(8, tau * 4.5 + .1), n = Math.floor(sr * dur);
-  const out = new Float32Array(n);
-  // Excitation: noise, darker for softer plucks, with a comb notch for where the string was plucked.
-  const exc = new Float32Array(N); let lp = 0; const bright = .25 + .7 * vel;
-  for (let i = 0; i < N; i++) { lp += bright * ((Math.random() * 2 - 1) - lp); exc[i] = lp; }
-  const M = Math.max(1, Math.round(pos * N)); const shaped = new Float32Array(N); let mean = 0;
-  for (let i = 0; i < N; i++) { shaped[i] = exc[i] - exc[(i - M + N) % N]; mean += shaped[i]; }
-  mean /= N;
-  for (let i = 0; i < N; i++) out[i] = shaped[i] - mean;
-  for (let i = N; i < n; i++) out[i] = loss * .5 * (out[i - N] + out[i - N - 1 < 0 ? 0 : i - N - 1]);
-  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]));
-  const g = (.05 + .95 * Math.pow(vel, 1.5)) * .9 / (peak || 1), fade = Math.floor(sr * .05);
-  for (let i = 0; i < n; i++) out[i] *= g * (i > n - fade ? (n - i) / fade : 1);
-  // RMS envelope at 100 Hz, normalised to 1
-  const step = Math.floor(sr / 100), env = new Float32Array(Math.ceil(n / step)); let emax = 0;
-  for (let k = 0; k < env.length; k++) { let s = 0, c = 0; for (let i = k * step; i < Math.min(n, (k + 1) * step); i++, c++) s += out[i] * out[i]; env[k] = Math.sqrt(s / (c || 1)); emax = Math.max(emax, env[k]); }
-  for (let k = 0; k < env.length; k++) env[k] /= emax || 1;
-  return { data: out, f0, env };
-}
-
-// Strum dynamics. `speed` is how fast the fingertip crossed the string (view widths / s, measured across
-// the string and scaled to a typical hand size). A gentle brush (~0.15) is barely audible, a hard strum
-// (~3) is full volume, on a log curve that feels even across the range; the sensitivity slider scales it.
-const DYN_SOFT = 0.12, DYN_HARD = 3;
-const strumLevel = speed => clamp(Math.log(Math.max(speed * S.sens, 1e-3) / DYN_SOFT) / Math.log(DYN_HARD / DYN_SOFT), .06, 1);
-const MARKS = [[.2, "pp"], [.38, "p"], [.55, "mp"], [.72, "mf"], [.88, "f"], [2, "ff"]];
-const markOf = level => MARKS.find(([lim]) => level < lim)[1];
-let lastStrum = null;         // { level, x, y, t } — shown as a fading dynamic mark where the hand crossed
-function noteStrum(level, at) {
-  if (lastStrum && performance.now() - lastStrum.t < 120) {           // same sweep through a chord: keep the loudest
-    if (level <= lastStrum.level) return;
-  }
-  lastStrum = { level, x: at.x, y: at.y, t: performance.now() };
-  $("dynBar").style.width = Math.round(level * 100) + "%"; $("dynMark").textContent = markOf(level);
-}
-
-let pluckCount = 0;
-function pluck(s, pos, speed, at) {
-  pluckCount++;
-  const f = freqOf(s), vel = strumLevel(speed);
-  s.lastLevel = vel;
-  if (at) noteStrum(vel, at);
-  const sr = audio ? audio.ctx.sampleRate : 44100;
-  const p = pluckBuffer(sr, f, clamp(pos, .08, .92), vel);
-  s.vib = { t0: performance.now(), pos, amp: vel, env: p.env };
-  if (!audio || audio.ctx.state !== "running") return;
-  const ctx = audio.ctx, buf = ctx.createBuffer(1, p.data.length, sr);
-  buf.copyToChannel(p.data, 0);
-  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = f / p.f0;
-  const out = ctx.createGain(); out.gain.value = 1;
-  src.connect(out); out.connect(audio.bus); src.start();
-  // a second pluck on a ringing string damps the old one, like a real string
-  s.voices.forEach(v => { v.out.gain.setTargetAtTime(0, ctx.currentTime, .03); });
-  const v = { src, out, f0: p.f0 }; s.voices.push(v);
-  src.onended = () => { s.voices = s.voices.filter(x => x !== v); };
-}
-function retune(s) {
-  if (!audio) return; const f = freqOf(s), t = audio.ctx.currentTime;
-  s.voices.forEach(v => v.src.playbackRate.setTargetAtTime(f / v.f0, t, .012));
-}
-
-// ---------- in-view buttons (usable by pinch-and-hold, or by mouse) ----------
-let menuOpen = false;
-const uiItems = () => layoutBar([
-  { id: "prev", label: "◀", w: .045 },
-  { id: "sets", label: (currentPreset || "Chord sets") + "  ▾", w: .23, on: menuOpen },
-  { id: "next", label: "▶", w: .045 },
-  { gap: .02 },
-  { id: "undo", label: "Undo", w: .075 },
-  { id: "clear", label: "Clear", w: .075 },
-  { id: "snap", label: S.snap ? "Snap: on" : "Snap: off", w: .1, on: S.snap },
-  ...(stream ? [] : [{ id: "camera", label: "Start camera", w: .13 }]),
-], [fullscreenButton()]);
-const menuTiles = () => gridTiles(PRESET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .95 });
-function uiPress(id) {
-  if (id === "prev") stepPreset(-1);
-  else if (id === "next") stepPreset(1);
-  else if (id === "sets") menuOpen = !menuOpen;
-  else if (id === "undo") undo();
-  else if (id === "clear") clearAll();
-  else if (id === "snap") { $("snap").checked = !$("snap").checked; readControls(); }
-  else if (id === "camera") startCamera();
-  else if (id === "fs") toggleFullscreen(stageWrap, m => status(m, "err"));
-}
-
-// ---------- grabbing, creating, strumming ----------
-let creating = null;       // { ids:[h1,h2] } or { ids:['mouse'], start }
-const inTrash = p => p.x > TRASH.x0 && p.x < TRASH.x1 && p.y > TRASH.y0;
-const midOf = s => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
-// Things you aim at on purpose — a string end, a chord name, a loose string's centre handle, a button —
-// grab the moment you pinch on them. Grabbing anywhere else still needs the short hold, so a strum can't.
-function quickTarget(p) {
-  if (menuOpen || uiItems().some(b => hitRect(p, b, .008))) return true;
-  if (strings.some(s => dU(p, s.a) < GRAB_END || dU(p, s.b) < GRAB_END)) return true;
-  if (strings.some(s => !s.gid && dU(p, midOf(s)) < GRAB_MID)) return true;
-  return groups().some(g => dU(p, g.label) < GRAB_LABEL);
-}
-const squeezed = g => g?.type === "end" && lenOf(g.s) < MIN_LEN;      // an end dragged onto the other: delete on release
-
-function onPinchStart(h) {
-  const p = h.pinch;
-  // the menu and the button bar come first
-  if (menuOpen) {
-    const t = menuTiles().find(t => hitRect(p, t, .005));
-    menuOpen = false;                       // picking a tile, or pinching anywhere else, closes the menu
-    if (t) loadPreset(t.name);
-    h.grab = { type: "ui" }; return;
-  }
-  const btn = uiItems().find(b => hitRect(p, b, .008));
-  if (btn) { uiPress(btn.id); h.grab = { type: "ui" }; return; }
-
-  let best = null;
-  for (const s of strings) for (const end of ["a", "b"]) {
-    const d = dU(p, s[end]);
-    if (d < GRAB_END && (!best || d < best.d)) best = { type: "end", s, end, d, off: { x: s[end].x - p.x, y: s[end].y - p.y } };   // keep the offset: no jump on grab
-  }
-  if (!best) for (const s of strings) {               // a loose string's centre handle moves it
-    if (s.gid) continue;
-    const d = dU(p, midOf(s));
-    if (d < GRAB_MID && (!best || d < best.d))
-      best = { type: "body", s, d, offA: { x: s.a.x - p.x, y: s.a.y - p.y }, offB: { x: s.b.x - p.x, y: s.b.y - p.y } };
-  }
-  if (!best) for (const g of groups()) {
-    const d = dU(p, g.label);
-    if (d < GRAB_LABEL && (!best || d < best.d))
-      best = { type: "group", gid: g.gid, d, offs: g.strings.map(s => ({ s, a: { x: s.a.x - p.x, y: s.a.y - p.y }, b: { x: s.b.x - p.x, y: s.b.y - p.y } })) };
-  }
-  if (!best) for (const s of strings) {
-    const n = nearest(p, s);
-    if (n.d < GRAB_BODY && (!best || n.d < best.d))
-      best = { type: "body", s, d: n.d, offA: { x: s.a.x - p.x, y: s.a.y - p.y }, offB: { x: s.b.x - p.x, y: s.b.y - p.y } };
-  }
-  h.grab = best || { type: "free" };
-  if (h.grab.type !== "free") { h.grab.before = snapshot(); return; }
-  if (h.id === "mouse") { creating = { ids: ["mouse"], start: { ...p } }; return; }
-  const free = hands.tracked().filter(o => o.pinched && o.grab?.type === "free");
-  if (free.length >= 2 && !creating) creating = { ids: [free[0].id, free[1].id] };
-}
-function onPinchMove(h) {
-  const g = h.grab, p = h.pinch; if (!g) return;
-  const c = q => ({ x: clamp(q.x, 0, 1), y: clamp(q.y, 0, 1) });
-  if (g.type === "end") { g.s[g.end] = c({ x: p.x + (g.off?.x || 0), y: p.y + (g.off?.y || 0) }); retune(g.s); }
-  else if (g.type === "body") {
-    g.s.a = c({ x: p.x + g.offA.x, y: p.y + g.offA.y }); g.s.b = c({ x: p.x + g.offB.x, y: p.y + g.offB.y }); retune(g.s);
-  } else if (g.type === "group") {
-    // move rigidly (no clamping per end, which would bend the chord out of tune at the edges)
-    for (const o of g.offs) { o.s.a = { x: p.x + o.a.x, y: p.y + o.a.y }; o.s.b = { x: p.x + o.b.x, y: p.y + o.b.y }; }
-  }
-}
-function creationEnds() {
-  if (!creating) return null;
-  if (creating.ids[0] === "mouse") return hands.all.mouse ? [creating.start, hands.all.mouse.pinch] : null;
-  const [h1, h2] = creating.ids.map(id => hands.all[id]);
-  return h1 && h2 ? [h1.pinch, h2.pinch] : null;
-}
-function commitGrab(h) {      // a move that changed something becomes one undo step
-  if (h.grab?.before) { if (snapshot() !== h.grab.before) history.push(h.grab.before); save(); }
-}
-function onPinchEnd(h) {
-  if (squeezed(h.grab)) { removeString(h.grab.s, false); status("String removed (squeezed shut). Undo brings it back."); }
-  else if (h.grab?.type === "body" && inTrash(h.pinch)) { removeString(h.grab.s, false); status("String deleted. Undo brings it back."); }
-  else if (h.grab?.type === "group" && inTrash(h.pinch)) { h.grab.offs.forEach(o => removeString(o.s, false)); status("Chord deleted. Undo brings it back."); }
-  commitGrab(h);
-  if (creating?.ids.includes(h.id)) {
-    const e = creationEnds();
-    if (e && dU(e[0], e[1]) >= MIN_LEN) {
-      checkpoint();
-      const s = addString(e[0], e[1]);
-      status(`New string: ${noteName(freqOf(s))} (${freqOf(s).toFixed(0)} Hz). Sweep a finger across it to strum.`, "ok");
+// ---------- sound ----------
+let A = null, building = null;
+function ensureAudio() {
+  return building ||= (async () => {
+    const a = makeAudio({ volume: S.vol, room: S.room, roomSeconds: 1.9 }), ctx = a.ctx, resume = ctx.resume();
+    await ctx.audioWorklet.addModule("./js/string-worklet.js");
+    const node = new AudioWorkletNode(ctx, "strings", { numberOfInputs: 0, outputChannelCount: [2] });
+    // the guitar's body: air resonance, top and back plates, and a little pick presence
+    let last = node;
+    for (const [type, f, q, gain] of [["highpass", 60, .7, 0], ["peaking", 105, 2.2, 5], ["peaking", 205, 3, 4], ["peaking", 410, 2.5, 2], ["peaking", 2600, .9, 2.5], ["highshelf", 7000, .7, -4]]) {
+      const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; last.connect(b); last = b;
     }
-    creating = null;
-  }
-  h.grab = null;
+    last.connect(a.bus); A = { ...a, node }; await resume; return ctx;
+  })().catch(e => { building = null; status(e.message, "err"); throw e; }).then(async ctx => { if (ctx.state === "suspended") await ctx.resume(); return ctx; });
 }
-function onRelease(h) {       // hand lost from view
-  strings.forEach(s => delete s.strum[h.id]);
-  if (h.pinched) { h.pinched = false; if (creating?.ids.includes(h.id)) creating = null; commitGrab(h); h.grab = null; }
+const damp = s => { A?.node.port.postMessage({ type: "damp", id: s.id, fast: true }); s.vib = null; };
+const retune = s => A?.node.port.postMessage({ type: "tune", id: s.id, f: hz(s) });
+let plucks = 0;
+function pluck(s, pos, level, delay = 0) {
+  plucks++; const f = hz(s), at = A ? A.ctx.currentTime + delay : 0;
+  s.vib = { t: performance.now() + delay * 1000, amp: Math.max(.12, level), pos: clamp(pos, .08, .92), tau: S.sustain * 1.1 * Math.pow(110 / f, .42) };
+  if (A?.ctx.state === "running") A.node.port.postMessage({ type: "pluck", id: s.id, f, vel: level, pos: clamp(Math.min(pos, 1 - pos), .08, .5), pan: mid(s).x * 2 - 1, sustain: S.sustain, at });
 }
-// Strum = any strumming fingertip's path between two tracker frames crossing a string.
-// Instead of a fixed cooldown, a string re-arms once the fingers have cleared it, so fast down-up
-// strumming works but a finger resting on the string doesn't machine-gun it.
-const side = (p, s) => Math.sign((s.b.x - s.a.x) * (p.y - s.a.y) - (s.b.y - s.a.y) * (p.x - s.a.x));
-function tryStrum(h, now) {
-  const cur = h.cur, prev = h.prev;
-  if (!cur) return;
-  const dt = Math.max(1, now - h.prevT) / 1000, r = ar();
-  // each fingertip's velocity this frame (view widths / s); the hand's size makes it distance-independent
-  const vel = cur.map((p, k) => prev ? { x: (p.x - prev[k].x) / dt, y: (p.y - prev[k].y) * r / dt } : { x: 0, y: 0 });
-  const handScale = h.size ? REF_HAND / Math.max(h.size, .03) : 1;
-  const across = (v, s) => {           // speed component perpendicular to the string
-    const dx = s.b.x - s.a.x, dy = (s.b.y - s.a.y) * r, L = Math.hypot(dx, dy) || 1;
-    return Math.abs(v.x * -dy / L + v.y * dx / L);
-  };
-  const lastVel = h.lastVel; h.lastVel = vel;
+
+// ---------- strumming ----------
+// For each hand and string, remember which side of the string the finger is on. When it changes, the string
+// sounds, once. No cooldowns, so any speed of strumming works, and a finger resting on a string stays quiet.
+// The finger is projected slightly ahead to make up for the camera's delay.
+const loud = v => clamp(Math.log(Math.max(v * S.sens, 1e-3) / .12) / Math.log(3.2 / .12), .08, 1);
+let sparks = [], lastHit = null;
+function strum(h) {
+  if (!h.prev || h.fresh) return;
+  const r = ar(), gs = groups(), lead = session.lead(.035), hits = [], scale = REF_HAND / Math.max(h.size || REF_HAND, .03);
+  const p0 = h.prev.tip, p1 = h.tip, ahead = { x: p1.x + h.vel.x * lead, y: p1.y + h.vel.y * lead / r };
   for (const s of strings) {
-    const sst = (s.strum[h.id] ||= { armed: true, dir: 0, t: 0 });
-    if (!prev) continue;
-    // re-arm only if the fingers were clear of the string BEFORE this move — otherwise the index and middle
-    // fingertips crossing one after the other would pluck the same string twice in one sweep
-    if (!sst.armed && prev.every(p => nearest(p, s).d > REARM)) sst.armed = true;
-    for (let k = 0; k < cur.length; k++) {
-      const u = crossing(prev[k], cur[k], s);
-      if (u == null) continue;
-      const dir = side(cur[k], s);
-      if (!sst.armed && !(dir !== sst.dir && now - sst.t > TURNAROUND_MS && nearest(cur[k], s).d > REARM / 2)) break;
-      sst.armed = false; sst.dir = dir; sst.t = now;
-      // speed into the string: this frame and the one before, averaged (one frame alone is noisy)
-      const sp = lastVel?.[k] ? (across(vel[k], s) + across(lastVel[k], s)) / 2 : across(vel[k], s);
-      pluck(s, u, sp * handScale, cur[k]); h.lastActionT = now;
-      break;                                         // one pluck per string per frame
+    const dx = s.b.x - s.a.x, dy = (s.b.y - s.a.y) * r, L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L, ny = dx / L;
+    const off = p => (p.x - s.a.x) * nx + (p.y - s.a.y) * r * ny, along = p => ((p.x - s.a.x) * dx + (p.y - s.a.y) * r * dy) / (L * L);
+    const d1 = off(p1), vn = h.vel.x * nx + h.vel.y * ny, d2 = Math.abs(vn) > .3 ? off(ahead) : d1;
+    // `p` is the last place the finger was clearly on its side: crossings are measured from there, so lingering
+    // right on top of a string between two frames can't lose one
+    const st = s.side[h.id] ||= { side: Math.sign(off(p0)) || 1, early: 0, p: p0, t: h.t - h.dt * 1000 };
+    if (st.early) {                                    // sounded on the prediction: wait for the finger to arrive
+      if (Math.sign(d1) === st.side) { st.early = 0; st.p = p1; st.t = h.t; }
+      else if (h.t - st.early > 110) { st.side = Math.sign(d1); st.early = 0; st.p = p1; st.t = h.t; }     // it turned back instead
+      else continue;
     }
+    if (Math.abs(d2) < .004 || Math.sign(d2) === st.side) { if (d1 * st.side > .004) { st.p = p1; st.t = h.t; } continue; }
+    const from = st.p, d0 = off(from), since = Math.min(.12, (h.t - st.t) / 1000), end = d2 === d1 ? p1 : ahead;
+    st.side = Math.sign(d2); st.p = end; st.t = h.t; if (Math.sign(d1) !== st.side) st.early = h.t;
+    if (d0 * d2 > 0) continue;
+    const k = d0 / (d0 - d2), at = { x: mix(from.x, end.x, k), y: mix(from.y, end.y, k) }, u = along(at);     // where it crossed; past the ends means it went round
+    // every string in a chord can be played across the chord's full width, so short strings aren't tiny targets
+    const reach = s.gid ? Math.max(.06, (gs.get(s.gid).widest / L - 1) / 2 + .06) : .03;
+    if (u < -reach || u > 1 + reach) continue;
+    const before = h.lastVel ? h.lastVel.x * nx + h.lastVel.y * ny : vn, speed = Math.abs(before * vn > 0 ? (before + vn) / 2 : vn) * scale;
+    hits.push({ s, at, u: clamp(u, .06, .94), speed, when: (k - 1) * (since + (d2 === d1 ? 0 : lead)) });
   }
+  if (!hits.length) return;
+  hits.sort((a, b) => a.when - b.when);
+  for (const hit of hits) {                           // spread a sweep that crossed several strings between two frames
+    const level = loud(hit.speed); pluck(hit.s, hit.u, level, Math.min(.06, hit.when - hits[0].when));
+    const c = rgbOf(hit.s.gid ? gs.get(hit.s.gid).color : noteHue(hz(hit.s)));
+    for (let i = 0; i < 3 + level * 5; i++) sparks.push({ x: hit.at.x, y: hit.at.y, vx: h.vel.x * .12 + (Math.random() - .5) * .25, vy: h.vel.y / r * .12 + (Math.random() - .5) * .3, t: performance.now(), life: 300 + Math.random() * 350, c });
+    if (!lastHit || performance.now() - lastHit.t > 90 || level > lastHit.level) lastHit = { level, t: performance.now() };
+  }
+  if (sparks.length > 160) sparks.splice(0, sparks.length - 160);
 }
 
-// ---------- camera ----------
-let stream = null, tracker = null;
-async function startCamera() {
-  if (stream) return;
-  $("startBtn").disabled = true;
-  try { await ensureAudio(); } catch (e) { console.warn(e); }
-  try {
-    status("Asking for camera permission…");
-    stream = await openCamera(video);
-    stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
-    stageWrap.style.setProperty("--ar", video.videoWidth / video.videoHeight);
-    $("placeholder").hidden = true; $("stopBtn").hidden = false;
-    status("Loading hand-tracking model…");
-    const lm = await loadLandmarker();
-    tracker = runTracker(video, lm, (res, now) => hands.onResult(res, now));
-  } catch (e) {
-    console.error(e); status(e.message, "err"); $("startBtn").disabled = false; return;
+// ---------- editing ----------
+/** What a pinch at p would take hold of. Nearest thing wins; ends win ties. */
+function target(p) {
+  let best = null; const gs = groups();
+  const offer = (d, reach, t) => { const score = d / reach; if (score < 1 && (!best || score < best.score)) best = { ...t, score }; };
+  for (const s of strings) {
+    for (const end of ["a", "b"]) offer(dist(p, s[end]), .06, { kind: "end", s, end });
+    const r = ar(), dx = s.b.x - s.a.x, dy = (s.b.y - s.a.y) * r, u = clamp(((p.x - s.a.x) * dx + (p.y - s.a.y) * r * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    offer(dist(p, { x: mix(s.a.x, s.b.x, u), y: mix(s.a.y, s.b.y, u) }) + .008, .05, { kind: "string", s });
   }
-  status("Tracking. Pinch with both hands and pull apart to make a string; sweep a finger to strum.", "ok");
-  $("startBtn").textContent = "Camera on";
+  for (const g of gs.values()) offer(dist(p, g.label), .06, { kind: "chord", gid: g.gid });
+  return best;
 }
-function stopCamera() {
-  tracker?.stop(); tracker = null; closeCamera(stream, video); stream = null;
-  hands.tracked().forEach(h => hands.release(h.id));
-  $("placeholder").hidden = false; $("stopBtn").hidden = true;
-  $("startBtn").disabled = false; $("startBtn").textContent = "Start camera + audio";
-  status("Camera stopped. The mouse still works.");
+const held = g => g?.kind === "chord" ? strings.filter(s => s.gid === g.gid) : g?.s ? [g.s] : [];
+const inTrash = p => p.x > TRASH.x0 && p.x < TRASH.x1 && p.y > TRASH.y0;
+function take(h) {
+  const t = target(h.aim);
+  if (!t) { h.grab = { kind: "new", from: { ...h.aim } }; return; }
+  h.grab = { ...t, before: snapshot(), at: { ...h.aim }, was: held(t).map(s => ({ s, a: { ...s.a }, b: { ...s.b } })) };
+  if (t.s && !h.mouse) pluck(t.s, .3, .3);                                       // hear what you're holding
 }
-$("startBtn").addEventListener("click", startCamera);
-$("stopBtn").addEventListener("click", stopCamera);
-$("fsBtn").addEventListener("click", () => { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); });
-$("undoBtn").addEventListener("click", undo);
-$("clearBtn").addEventListener("click", clearAll);
-for (const name of PRESET_NAMES) {
-  const b = document.createElement("button"); b.className = "btn preset"; b.textContent = name; b.dataset.name = name;
-  b.addEventListener("click", () => loadPreset(name)); $("presets").append(b);
+function drag(h) {
+  const g = h.grab; if (!g?.was) return;
+  const dx = h.aim.x - g.at.x, dy = h.aim.y - g.at.y;
+  for (const w of g.was) for (const e of ["a", "b"]) if (g.kind !== "end" || e === g.end) w.s[e] = { x: w[e].x + dx, y: w[e].y + dy };
+  if (g.kind !== "chord") held(g).forEach(retune);
 }
-document.addEventListener("keydown", e => {
-  if (e.target.closest?.("input, select, textarea")) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
-  else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") { ensureAudio(); toggleFullscreen(stageWrap, m => status(m, "err")); }
-});
+/** The string being pulled out of empty space: between two pinching hands, or one hand and where it started. */
+function pulling(dropping) {
+  const f = [...hands.list(), mouse].filter(h => (h.pinched || h === dropping) && h.grab?.kind === "new");
+  return f.length >= 2 ? [f[0].aim, f[1].aim] : f.length ? [f[0].grab.from, f[0].aim] : null;
+}
+function drop(h) {
+  const g = h.grab; if (!g) return;
+  if (g.kind === "new") {
+    const e = pulling(h); h.grab = null;
+    if (e && dist(...e) >= MIN_LEN) { history.checkpoint(); const s = add(...e); pluck(s, .3, .5); status(`New string: ${noteName(hzNote(hz(s)))}. Longer is lower.`, "ok"); for (const o of hands.list()) if (o.grab?.kind === "new") o.grab = { kind: "done" }; }
+  } else if (g.was) {
+    const crushed = g.kind === "end" && len(g.s) < MIN_LEN * .7;
+    if ((inTrash(h.aim) && g.kind !== "end") || crushed) { remove(held(g)); status(`${g.kind === "chord" ? "Chord" : "String"} removed. Undo brings it back.`); }
+    if (snapshot() !== g.before) history.push(g.before);
+  }
+  h.grab = null; save();
+}
+
+// ---------- hand events ----------
+function onMove(h) { if (mode === "play" && !menuOpen && h.grab?.kind !== "ui") strum(h); }
+function onPinch(h) { if (!press(h.aim)) { if (mode === "edit") take(h); } else h.grab = { kind: "ui" }; }
+function onDrag(h) { if (mode === "edit") drag(h); }
+function onDrop(h) { if (h.grab?.kind !== "ui") drop(h); h.grab = null; }
+function onLost(h) { if (h.grab?.was) drop(h); strings.forEach(s => delete s.side[h.id]); }
+
+const bar = () => layoutBar([
+  { id: "mode", label: mode === "play" ? "Edit strings" : "Done editing", w: .135, on: mode === "edit" }, { gap: .012 },
+  { id: "prev", label: "◀", w: .045 }, { id: "sets", label: preset || "Chord sets", w: .15, on: menuOpen }, { id: "next", label: "▶", w: .045 },
+  ...(mode === "edit" ? [{ gap: .012 }, { id: "undo", label: "Undo", w: .075 }, { id: "clear", label: "Clear", w: .075 }] : []),
+], [fullscreenButton()]);
+const tiles = () => gridTiles(SET_NAMES, 3, { x0: .06, x1: .94, y0: .2, y1: .95 });
+/** Presses whatever button or menu tile is at p. Returns true if there was one. */
+function press(p) {
+  if (menuOpen) { const t = tiles().find(t => hitRect(p, t, .005)); menuOpen = false; if (t) loadSet(t.name); return true; }
+  const b = bar().find(b => hitRect(p, b, .01)); if (!b) return false;
+  ({ mode: () => setMode(), prev: () => stepSet(-1), next: () => stepSet(1), sets: () => { menuOpen = true; }, undo: history.undo, clear, fs: session.fullscreen })[b.id]?.();
+  return true;
+}
+function setMode(m = mode === "play" ? "edit" : "play") {
+  mode = m; $("modeBtn").textContent = m === "play" ? "Edit strings" : "Done editing"; $("modeBtn").classList.toggle("primary", m === "edit");
+  strings.forEach(s => s.side = {});
+  status(m === "edit" ? "Edit mode: pinch a string to move it, its end to stretch it, or empty space to make one." : "Play mode: sweep through a chord to strum.", "ok");
+}
+function clear() { if (!strings.length) return; history.checkpoint(); remove([...strings]); full = FULL; save(); status("Cleared. Undo brings them back."); }
 
 // ---------- mouse ----------
-function ptr(e) { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; }
-stage.addEventListener("pointerdown", e => {
-  stage.setPointerCapture(e.pointerId); ensureAudio();
-  const p = ptr(e), h = hands.all.mouse = { id: "mouse", pinch: p, tip: p, pinched: true, seen: performance.now() };
-  onPinchStart(h);
-});
+const mouse = { id: "mouse", mouse: true, size: REF_HAND, pinched: false, aim: null, tip: null, vel: { x: 0, y: 0 }, t: 0 };
+const at = e => { const r = stage.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+stage.addEventListener("pointerdown", e => { ensureAudio().catch(() => {}); stage.setPointerCapture(e.pointerId); mouse.aim = at(e); if (press(mouse.aim)) return; if (e.pointerType === "touch" && mode === "play") { mouse.tip = mouse.aim; mouse.t = e.timeStamp; strings.forEach(s => delete s.side.mouse); return; } mouse.pinched = true; take(mouse); });
 stage.addEventListener("pointermove", e => {
-  const p = ptr(e), now = performance.now();
-  const h = hands.all.mouse || (hands.all.mouse = { id: "mouse", pinched: false });
-  if (h.pinched) { h.pinch = p; onPinchMove(h); }
-  else { h.prev = h.cur; h.prevT = h.curT; h.cur = [p]; h.curT = now; h.tip = p; h.seen = now; if (!menuOpen) tryStrum(h, now); }
+  const p = at(e), m = mouse; m.aim = p; if (m.pinched) { drag(m); return; }
+  const dt = Math.max(.004, (e.timeStamp - m.t) / 1000);
+  if (m.tip && dt < .2) { m.prev = { tip: m.tip }; m.dt = dt; m.lastVel = m.vel; m.vel = { x: (p.x - m.tip.x) / dt, y: (p.y - m.tip.y) * ar() / dt }; } else { m.prev = null; strings.forEach(s => delete s.side.mouse); }
+  m.tip = p; m.t = e.timeStamp;
+  if (m.prev && mode === "play" && !menuOpen) strum(m);
 });
-["pointerup", "pointercancel"].forEach(t => stage.addEventListener(t, () => {
-  const h = hands.all.mouse; if (h?.pinched) { onPinchEnd(h); h.pinched = false; h.cur = null; }
-}));
-stage.addEventListener("pointerleave", () => { if (hands.all.mouse && !hands.all.mouse.pinched) delete hands.all.mouse; });
-stage.addEventListener("dblclick", e => {
-  const p = ptr(e); const hit = strings.map(s => ({ s, d: nearest(p, s).d })).sort((a, b) => a.d - b.d)[0];
-  if (hit && hit.d < GRAB_BODY) { checkpoint(); removeString(hit.s); }
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, e => { if (mouse.pinched) { drop(mouse); mouse.pinched = false; } if (e.pointerType === "touch") mouse.tip = mouse.aim = null; });
+stage.addEventListener("pointerleave", () => { if (!mouse.pinched) mouse.tip = mouse.aim = null; });
+
+// ---------- controls ----------
+const inputs = ["vol", "verb", "sustain", "sens", "snap"];
+function read() {
+  Object.assign(S, { vol: +$("vol").value, room: +$("verb").value, sustain: +$("sustain").value, sens: +$("sens").value, snap: $("snap").checked });
+  A?.setVolume(S.vol); A?.setRoom(S.room);
+}
+inputs.forEach(id => $(id).addEventListener("input", read));
+$("undoBtn").addEventListener("click", history.undo); $("clearBtn").addEventListener("click", clear); $("modeBtn").addEventListener("click", () => setMode());
+for (const n of SET_NAMES) { const b = document.createElement("button"); b.className = "btn preset"; b.textContent = b.dataset.name = n; b.title = SETS[n]; b.addEventListener("click", () => loadSet(n)); $("presets").append(b); }
+addEventListener("keydown", e => {
+  if (e.target.closest?.("input, select, textarea")) return; const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); history.undo(); } else if (k === "e" && !e.metaKey && !e.ctrlKey && !e.repeat) setMode();
 });
-stage.addEventListener("pointerenter", () => ensureAudio());
 
 // ---------- drawing ----------
-const HARM = 8;
-const aimOf = h => h.id === "mouse" ? h.tip : h.pinch;     // what aims at buttons
-
-function stringShape(s, now) {
-  // Standing-wave picture of a plucked string: sum of modes, weighted for the pluck point,
-  // slowed down so the eye can follow, scaled by the real sound's loudness envelope.
+const MODES = 6;
+/** The string's shape right now: a plucked string is a sum of standing waves. Slowed down so you can see it move. */
+function shape(s, now) {
   const v = s.vib; if (!v) return null;
-  const t = (now - v.t0) / 1000, k = Math.floor(t * 100);
-  if (k >= v.env.length) { s.vib = null; return null; }
-  const e = v.env[k] * v.amp;
-  if (e < .004) return null;
-  const f = freqOf(s), vf = 5 + f / 35;            // visible vibration rate
-  const coef = [], p = clamp(v.pos, .05, .95); let norm = 0;
-  for (let n = 1; n <= HARM; n++) {
-    const a = Math.sin(n * Math.PI * p) / (n * n);
-    norm += a * Math.sin(n * Math.PI * p);
-    coef.push(a * Math.cos(2 * Math.PI * n * vf * t) * Math.exp(-n * t * 1.2));
-  }
-  return { coef, scale: e / (norm || 1) };
+  const t = (now - v.t) / 1000; if (t < 0) return null;
+  const env = v.amp * Math.exp(-t / v.tau); if (env < .006) { s.vib = null; return null; }
+  const w = 2 * Math.PI * (7 + hz(s) / 60), c = [];
+  let norm = 0; for (let n = 1; n <= MODES; n++) { const a = Math.sin(n * Math.PI * v.pos) / (n * n); norm += Math.abs(a); c.push(a * Math.cos(n * w * t) * Math.exp(-t * n * .9)); }
+  return { env, c: c.map(a => a / norm) };
 }
-
 function draw(now) {
-  const dpr = window.devicePixelRatio || 1, W = stage.clientWidth, H = stage.clientHeight;
+  const dpr = Math.min(2, devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight, g = canvas.getContext("2d");
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
-  const g = canvas.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const all = hands.list();
+  const all = hands.list(), gs = groups(), zoom = clamp(W / 1000, .7, 1.9), editing = mode === "edit";
+  const aims = [...all.filter(h => h.pts), mouse].filter(h => h.aim);
+  const over = new Map();                             // what each free hand would pick up
+  const heldNow = new Set(aims.filter(h => h.pinched).flatMap(h => held(h.grab)));
+  if (editing && !menuOpen) for (const h of aims) if (!h.pinched) { const t = target(h.aim); if (t) held(t).forEach(s => over.set(s, t)); }
 
-  // drop-to-delete zone: appears at the bottom-centre only while a string or chord is being dragged
-  const movable = h => h.pinched && (h.grab?.type === "body" || h.grab?.type === "group");
-  if (all.some(movable)) {
-    const over = all.some(h => movable(h) && inTrash(h.pinch));
-    const zx = TRASH.x0 * W, zy = TRASH.y0 * H, zw = (TRASH.x1 - TRASH.x0) * W, zh = H - zy;
-    g.beginPath(); g.roundRect(zx, zy, zw, zh + 20, [16, 16, 0, 0]);
-    g.fillStyle = `rgba(${T.dangerRGB},${over ? .3 : .12})`; g.fill();
-    g.strokeStyle = `rgba(${T.dangerRGB},${over ? .8 : .4})`; g.lineWidth = 1.5; g.setLineDash(over ? [] : [6, 5]); g.stroke(); g.setLineDash([]);
-    g.font = `500 ${Math.round(clamp(W * .013, 12, 17))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = over ? "#f3d3cf" : `rgba(${T.dangerRGB},.95)`;
-    g.fillText(over ? "Release to delete" : "🗑  Drop here to delete", zx + zw / 2, zy + zh / 2);
-    g.textAlign = "left"; g.textBaseline = "alphabetic";
+  for (const c of gs.values()) {
+    const b = c.box, col = rgbOf(c.color), ring = Math.max(0, ...c.strings.map(s => s.vib ? s.vib.amp * Math.exp(-(now - s.vib.t) / 1000 / s.vib.tau) : 0));
+    const inside = aims.some(h => { const p = h.mouse ? h.aim : h.tip; return p && p.x > b.x0 && p.x < b.x1 && p.y > b.y0 - .05 && p.y < b.y1 + .05; });
+    g.beginPath(); g.roundRect(b.x0 * W, b.y0 * H, (b.x1 - b.x0) * W, (b.y1 - b.y0) * H, 14 * zoom);
+    g.fillStyle = `rgba(${col},${.045 + (inside ? .05 : 0) + clamp(ring, 0, 1) * .13})`; g.fill();
+    g.strokeStyle = `rgba(${col},${.16 + (inside ? .3 : 0) + clamp(ring, 0, 1) * .3})`; g.lineWidth = 1.2; g.stroke();
+    g.font = `650 ${Math.round(clamp(W * .023, 13, 34))}px ui-rounded, system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = `rgba(${col},${inside || ring > .05 ? 1 : .82})`; g.fillText(c.chord, c.label.x * W, c.label.y * H);
   }
 
-  // chord zones: a faint box + name; warmed when a finger is inside, ringed when a pinch could grab the name
-  for (const grp of groups()) {
-    const b = grp.box, px = .022;
-    const fingerIn = all.some(h => !h.pinched && h.tip && inBox(h.tip, b));
-    const held = all.some(h => h.pinched && h.grab?.gid === grp.gid);
-    const near = all.some(h => !h.pinched && h.pinch && dU(h.pinch, grp.label) < GRAB_LABEL);
-    const doomed = held && all.some(h => h.pinched && h.grab?.gid === grp.gid && inTrash(h.pinch));
-    const c = rgbOf(grp.color);
-    g.fillStyle = doomed ? `rgba(${T.dangerRGB},.14)` : `rgba(${c},${fingerIn || held ? .11 : .045})`;
-    g.strokeStyle = doomed ? `rgba(${T.dangerRGB},.5)` : `rgba(${c},${fingerIn || held ? .6 : .2})`;
-    g.lineWidth = 1;
-    g.beginPath(); g.roundRect((b.x0 - px) * W, (b.y0 - px * 1.5) * H, (b.x1 - b.x0 + 2 * px) * W, (b.y1 - b.y0 + px * 3) * H, 12); g.fill(); g.stroke();
-    g.font = `600 ${Math.round(clamp(W * .021, 13, 26))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-    const lx = grp.label.x * W, ly = grp.label.y * H;
-    if (near || held) { g.beginPath(); g.arc(lx, ly, Math.max(17, W * .02), 0, Math.PI * 2); g.strokeStyle = `rgba(${c},.8)`; g.lineWidth = 1.5; g.stroke(); }
-    g.fillStyle = `rgba(${c},${fingerIn || held ? 1 : .85})`;
-    g.fillText(grp.chord, lx, ly);
-    g.textAlign = "left"; g.textBaseline = "alphabetic";
-  }
-
-  // pegs that an open pinch point is hovering near
-  const hover = new Set();
-  for (const h of all) if (h.pinch && !h.pinched)
-    for (const s of strings) for (const end of ["a", "b"]) if (dU(h.pinch, s[end]) < GRAB_END) hover.add(s.id + end);
-
-  // Guitar strings: thin metal. Gauge follows pitch like a real set (low E ≈ 2.4 px wound, high e ≈ 0.9 px
-  // plain steel); strings below ~G3 are bronze-wound with a fine winding texture; a soft shadow below and a
-  // thin highlight on top give them their round, metallic look.
-  const zoom = clamp(W / 1100, .8, 1.7);
-  const groupColor = new Map(groups().map(gr => [gr.gid, gr.color]));
+  g.lineCap = g.lineJoin = "round";
   for (const s of strings) {
-    const f = freqOf(s);
-    const col = rgbOf(s.gid ? groupColor.get(s.gid) : noteColor(f));
-    const ax = s.a.x * W, ay = s.a.y * H, bx = s.b.x * W, by = s.b.y * H;
-    const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
-    const up = ny > 0 ? -1 : 1;                              // the normal that points up the screen
-    const shape = stringShape(s, now);
-    const maxA = Math.min(L * .1, s.gid ? .04 * H * .5 : 40);   // chord strings sit close together
-    const gauge = clamp(2.5 - 1.6 * Math.log2(f / 82.4) / 3, .85, 2.6) * zoom;
-    const wound = f < 220;
-    const doomed = all.some(h => h.pinched && ((inTrash(h.pinch) && ((h.grab?.type === "body" && h.grab.s === s) || (h.grab?.type === "group" && h.grab.gid === s.gid))) || (squeezed(h.grab) && h.grab.s === s)));
-    const ring = shape ? clamp(s.vib.env[Math.floor((now - s.vib.t0) / 10)] * s.vib.amp, 0, 1) : 0;
-
-    // the (possibly vibrating) centre line, built once and stroked in layers
-    const pts = [];
-    for (let i = 0; i <= 64; i++) {
-      const u = i / 64; let d = 0;
-      if (shape) { for (let n = 1; n <= HARM; n++) d += shape.coef[n - 1] * Math.sin(n * Math.PI * u); d *= shape.scale * maxA; }
-      pts.push([ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d]);
-    }
-    const path = (ox, oy) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy)); };
-
-    // faint blur envelope while ringing — the shimmer of a fast-vibrating string
-    if (shape) {
+    const f = hz(s), col = rgbOf(s.gid ? gs.get(s.gid).color : noteHue(f)), sh = shape(s, now), isHeld = heldNow.has(s), hot = isHeld || over.has(s);
+    const ax = s.a.x * W, ay = s.a.y * H, bx = s.b.x * W, by = s.b.y * H, L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+    const gauge = clamp(2.7 - .62 * Math.log2(f / 82), .8, 2.8) * zoom, wound = f < 190, amp = sh ? Math.min(L * .09, (s.gid ? .021 : .06) * H) * sh.env : 0;
+    const line = (scale, ox = 0, oy = 0) => {
       g.beginPath();
-      for (const sign of [1, -1]) for (let i = 0; i <= 48; i++) {
-        const u = sign > 0 ? i / 48 : 1 - i / 48; let env = 0;
-        for (let n = 1; n <= HARM; n++) env += Math.abs(Math.sin(n * Math.PI * clamp(s.vib.pos, .05, .95)) / (n * n) * Math.sin(n * Math.PI * u));
-        const d = env * shape.scale * maxA * sign;
-        g.lineTo(ax + (bx - ax) * u + nx * d, ay + (by - ay) * u + ny * d);
+      if (!sh) { g.moveTo(ax + ox, ay + oy); g.lineTo(bx + ox, by + oy); return; }
+      for (let i = 0; i <= 40; i++) {
+        const u = i / 40; let d = 0; for (let n = 1; n <= MODES; n++) d += sh.c[n - 1] * Math.sin(n * Math.PI * u);
+        d *= amp * scale * 1.6; const x = ax + (bx - ax) * u + nx * d + ox, y = ay + (by - ay) * u + ny * d + oy; i ? g.lineTo(x, y) : g.moveTo(x, y);
       }
-      g.closePath(); g.fillStyle = `rgba(${col},${.07 + ring * .09})`; g.fill();
+    };
+    if (sh) {                                         // the blur of a string moving faster than the eye
+      for (const k of [-1, -.5, .5]) { line(k); g.strokeStyle = `rgba(${col},${.1 + .16 * sh.env})`; g.lineWidth = gauge * 1.6; g.stroke(); }
     }
-
-    g.lineCap = "round";
-    path(0, 0); g.strokeStyle = `rgba(${col},${.2 + ring * .35})`; g.lineWidth = gauge * 2.6 + 3 * zoom; g.stroke();   // coloured under-glow
-    path(0, gauge * .8 + .8); g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = gauge; g.stroke();          // shadow
-    path(0, 0); g.strokeStyle = doomed ? T.danger : wound ? T.bronze : T.steel; g.lineWidth = gauge;       // body
-    if (ring > .02) { g.shadowColor = `rgba(${col},${.45 + ring * .4})`; g.shadowBlur = 5 + ring * 9; }
-    g.stroke(); g.shadowBlur = 0;
-    if (wound && !doomed) { path(0, 0); g.setLineDash([.8 * zoom, 1.2 * zoom]); g.strokeStyle = "rgba(35,26,15,.5)"; g.stroke(); g.setLineDash([]); }   // winding
-    path(nx * up * gauge * .25, ny * up * gauge * .25);                                                       // highlight
-    g.strokeStyle = wound ? "rgba(255,240,212,.55)" : "rgba(255,255,255,.75)"; g.lineWidth = Math.max(.5, gauge * .33); g.stroke();
-
-    // ends: small metal posts
-    for (const [end, x, y] of [["a", ax, ay], ["b", bx, by]]) {
-      const held = all.some(h => h.pinched && ((h.grab?.s === s && (h.grab.end === end || h.grab.type === "body")) || (h.grab?.type === "group" && h.grab.gid === s.gid)));
-      const hov = hover.has(s.id + end), r = (2.6 + gauge * .45) * (held ? 1.25 : 1);
-      const grad = g.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r);
-      grad.addColorStop(0, "#efe9df"); grad.addColorStop(1, "#6f6a62");
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = grad; g.fill();
-      g.lineWidth = 1; g.strokeStyle = "rgba(0,0,0,.5)"; g.stroke();
-      if (held || hov) { g.beginPath(); g.arc(x, y, r + 5, 0, Math.PI * 2); g.strokeStyle = `rgba(${col},${held ? .95 : .6})`; g.lineWidth = held ? 2 : 1.25; g.stroke(); }
+    line(1); g.strokeStyle = `rgba(${col},${hot ? .55 : .2 + (sh ? .4 * sh.env : 0)})`; g.lineWidth = gauge * 2.4 + 3.5 * zoom + (sh ? 5 * sh.env * zoom : 0); g.stroke();
+    line(1, 0, gauge * .7 + .6); g.strokeStyle = "rgba(0,0,0,.4)"; g.lineWidth = gauge; g.stroke();
+    line(1); g.strokeStyle = wound ? T.bronze : T.steel; g.lineWidth = gauge; g.stroke();
+    if (wound) { g.setLineDash([.9 * zoom, 1.3 * zoom]); g.lineCap = "butt"; g.strokeStyle = "rgba(40,28,14,.5)"; g.stroke(); g.setLineDash([]); g.lineCap = "round"; }
+    line(1, 0, -gauge * .24); g.strokeStyle = wound ? "rgba(255,240,212,.5)" : "rgba(255,255,255,.7)"; g.lineWidth = Math.max(.5, gauge * .3); g.stroke();
+    const hotEnd = isHeld ? null : over.get(s), endHeld = aims.find(h => h.pinched && h.grab?.s === s && h.grab.kind === "end")?.grab.end;
+    for (const [e, x, y] of [["a", ax, ay], ["b", bx, by]]) {
+      const lit = endHeld === e || (hotEnd?.kind === "end" && hotEnd.end === e), r = (editing ? 4.5 : 2.6) * zoom * (lit ? 1.6 : 1);
+      if (lit) glow(g, x, y, r * 4, col, .6);
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = editing ? `rgb(${col})` : "#a7a097"; g.fill(); g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = 1; g.stroke();
     }
-    if (!s.gid && !doomed) {   // centre grip handle: pinch it to move the string
-      const m = midOf(s), mx = m.x * W, my = m.y * H;
-      const held = all.some(h => h.pinched && h.grab?.type === "body" && h.grab.s === s);
-      const near = all.some(h => !h.pinched && h.pinch && dU(h.pinch, m) < GRAB_MID);
-      g.beginPath(); g.arc(mx, my, held ? 6 : near ? 6 : 4.5, 0, Math.PI * 2);
-      g.fillStyle = held ? `rgba(${col},.95)` : "rgba(20,20,26,.85)"; g.fill();
-      g.strokeStyle = `rgba(${col},${held || near ? .95 : .6})`; g.lineWidth = 1.5; g.stroke();
-    }
-    if (doomed && all.some(h => squeezed(h.grab) && h.grab.s === s)) {
-      g.font = "500 12px system-ui"; g.fillStyle = "#f3d3cf"; g.textAlign = "center";
-      g.fillText("release to remove", (ax + bx) / 2, (ay + by) / 2 - 16); g.textAlign = "left";
-    } else if (s.gid) {   // chord strings: just the note, small, past the right-hand end
-      const [rx, ry] = ax > bx ? [ax, ay] : [bx, by];
-      const atEdge = rx > W - 28;    // no room past the right end → tuck the label just above the string, inside
-      g.font = "500 10px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.75)`; g.textBaseline = "middle";
-      g.textAlign = atEdge ? "right" : "left";
-      g.fillText(noteName(f), atEdge ? rx - 12 : rx + 9, atEdge ? ry - 8 : ry); g.textAlign = "left"; g.textBaseline = "alphabetic";
-    } else {
-      const mx = (ax + bx) / 2 + nx * up * 20, my = (ay + by) / 2 + ny * up * 20;
-      g.font = "500 11px ui-monospace, Menlo, monospace"; g.fillStyle = `rgba(${col},.85)`; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`${noteName(f)} · ${f.toFixed(0)} Hz`, mx, my); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    if (editing || !s.gid) {
+      const [x, y] = ax > bx ? [ax, ay] : [bx, by], tight = x > W - 40 * zoom;
+      g.font = `500 ${Math.round(11 * zoom)}px ui-monospace, Menlo, monospace`; g.fillStyle = `rgba(${col},.9)`; g.textBaseline = "middle"; g.textAlign = tight ? "right" : "left";
+      g.fillText(noteName(hzNote(f)), x + (tight ? -12 : 10) * zoom, y - (tight ? 10 * zoom : 0));
     }
   }
 
-  // dynamic marking of the last strum (pp … ff), fading where the hand crossed
-  if (lastStrum) {
-    const age = (performance.now() - lastStrum.t) / 900;
-    if (age < 1) {
-      g.globalAlpha = (1 - age) * .9;
-      g.font = `italic 600 ${Math.round((15 + lastStrum.level * 12) * zoom)}px Georgia, "Times New Roman", serif`;
-      g.fillStyle = T.accent; g.textBaseline = "middle";
-      g.fillText(markOf(lastStrum.level), lastStrum.x * W + 16, lastStrum.y * H - 12 - age * 10);
-      g.globalAlpha = 1; g.textBaseline = "alphabetic";
-    }
-  }
-
-  // string being created
-  const ce = creationEnds();
-  if (ce) {
-    const [p, q] = ce, ok = dU(p, q) >= MIN_LEN;
-    const f = clamp(fref / Math.max(dU(p, q), .02), 50, 1800);
-    g.setLineDash([6, 6]); g.lineWidth = 1.5; g.strokeStyle = ok ? `rgba(${T.accentRGB},.85)` : "rgba(255,255,255,.3)";
+  const e = pulling();
+  if (e) {
+    const [p, q] = e, ok = dist(p, q) >= MIN_LEN; g.setLineDash([7, 7]); g.lineWidth = 2 * zoom; g.strokeStyle = ok ? T.accent : "rgba(255,255,255,.3)";
     g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(q.x * W, q.y * H); g.stroke(); g.setLineDash([]);
-    if (ok) { g.font = "500 12px ui-monospace, Menlo, monospace"; g.fillStyle = T.accent; g.fillText(`${noteName(S.snap ? midiToHz(Math.round(hzToMidi(f))) : f)} · release to place`, (p.x + q.x) / 2 * W + 10, (p.y + q.y) / 2 * H - 12); }
+    if (ok) { g.font = `600 ${Math.round(15 * zoom)}px system-ui`; g.textAlign = "center"; g.fillStyle = T.accent; g.fillText(noteName(hzNote(clamp(full / dist(p, q), 40, 1400))), (p.x + q.x) / 2 * W, (p.y + q.y) / 2 * H - 14 * zoom); }
+  }
+  if (aims.some(h => h.pinched && h.grab?.was && h.grab.kind !== "end")) {
+    const on = aims.some(h => h.pinched && h.grab?.was && inTrash(h.aim)), x = TRASH.x0 * W, y = TRASH.y0 * H, w = (TRASH.x1 - TRASH.x0) * W;
+    g.beginPath(); g.roundRect(x, y, w, H - y + 20, 16); g.fillStyle = `rgba(${T.dangerRGB},${on ? .4 : .14})`; g.fill(); g.strokeStyle = `rgba(${T.dangerRGB},${on ? .9 : .45})`; g.lineWidth = 1.5; g.stroke();
+    g.font = `600 ${Math.round(clamp(W * .014, 12, 20))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f0d3cf"; g.fillText(on ? "Let go to delete" : "Drop here to delete", x + w / 2, (y + H) / 2);
   }
 
-  const aims = all.filter(h => !h.pinched).map(aimOf);
-  drawBar(g, uiItems(), aims, W, H);
-  if (menuOpen) drawMenu(g, menuTiles(), aims, W, H, {
-    title: "Choose a chord set — pinch and hold one", current: currentPreset,
-    drawTile(g, t, { x, y, w, h, hot, cur }) {
-      g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .017, 12, 26))}px system-ui`;
-      g.fillText(t.name, x + w / 2, y + h / 2 - H * .025);
-      g.fillStyle = `rgba(${T.inkRGB},.6)`; g.font = `600 ${Math.round(clamp(W * .011, 10, 16))}px ui-monospace, Menlo, monospace`;
-      g.fillText(CHORD_PRESETS[t.name].map(c => c[0]).join(" "), x + w / 2, y + h / 2 + H * .03);
-    },
-  });
-  drawToast(g, st.toast, W, H);
-  drawHands(g, all, W, H, { tips: STRUM_TIPS });   // last, so hands sit above the buttons and menu
-}
+  g.globalCompositeOperation = "lighter";
+  sparks = sparks.filter(p => now - p.t < p.life);
+  for (const p of sparks) { const a = (now - p.t) / p.life, s = (now - p.t) / 1000; g.beginPath(); g.arc((p.x + p.vx * s) * W, (p.y + p.vy * s + .25 * s * s) * H, 2.4 * zoom * (1 - a), 0, 7); g.fillStyle = `rgba(${p.c},${(1 - a) * .9})`; g.fill(); }
+  g.globalCompositeOperation = "source-over";
 
-// ---------- loop ----------
-let lastList = 0;
+  const pts = aims.map(h => h.aim);
+  drawBar(g, bar(), pts, W, H);
+  if (menuOpen) drawMenu(g, tiles(), pts, W, H, { title: "Pinch a chord set", current: preset, drawTile(g, t, { x, y, w, h, hot, cur }) {
+    g.fillStyle = hot || cur ? T.accent : T.ink; g.font = `600 ${Math.round(clamp(W * .019, 13, 30))}px system-ui`; g.fillText(t.name, x + w / 2, y + h * .4);
+    g.fillStyle = `rgba(${T.inkRGB},.65)`; g.font = `500 ${Math.round(clamp(W * .0115, 10, 17))}px system-ui`; g.fillText(SETS[t.name], x + w / 2, y + h * .64, w * .92);
+  } });
+  drawToast(g, session.toast(), W, H);
+  for (const h of all) drawHand(g, h, W, H, editing || menuOpen || h.tip.y < .13 ? { pinchRing: true, dots: [] } : { dots: [8], color: T.inkRGB });
+}
+let uiAt = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
-  hands.prune(performance.now());
-  $("placeholder").hidden = !!stream || strings.length > 0 || !!creating || menuOpen;
-  draw(now);
-  if (now - lastList > 200) {
-    lastList = now;
-    const sw = f => `<span class="sw" style="background:${noteColor(f)}"></span>`;
-    const rowsHtml = [
-      ...groups().map(g => `<div><span><span class="sw" style="background:${g.color}"></span><b>${g.chord}</b></span><span>${g.strings.map(s => noteName(freqOf(s))).join(" ")}</span></div>`),
-      ...strings.filter(s => !s.gid).map(s => { const f = freqOf(s); return `<div><span>${sw(f)}${noteName(f)}</span><span>${f.toFixed(1)} Hz</span></div>`; }),
-    ];
-    $("list").innerHTML = rowsHtml.length ? rowsHtml.join("") : `<div class="help">No strings yet.</div>`;
-    $("list").innerHTML += `<div class="help"><span>Full-width string</span><span>${noteName(fref)}</span></div>`;
-    if (stream) $("list").innerHTML += `<div class="help"><span>Camera / tracker</span><span>${cameraFps(stream)} / ${tracker?.stats.fps ?? 0} fps · ${hands.tracked().length} hand(s)</span></div>`;
-    document.querySelectorAll(".btn.preset").forEach(b => b.classList.toggle("on", b.dataset.name === currentPreset));
-    $("fsBtn").textContent = isFull() ? "Exit full screen" : "⛶ Full screen";
-  }
+  requestAnimationFrame(frame); hands.prune(performance.now()); draw(performance.now());
+  if (now - uiAt > 250) { uiAt = now; document.querySelectorAll("#presets .btn").forEach(b => b.classList.toggle("on", b.dataset.name === preset)); }
 }
 
-// debugging hooks for the console
-window.__airStrings = () => strings;
-window.__airTest = {
-  updateHand: (id, lm, t) => hands.update(id, lm, t), release: id => hands.release(id), hands: hands.all,
-  plucks: () => pluckCount, uiPress, uiItems, menuTiles, loadPreset, undo, history: history.stack, isMenuOpen: () => menuOpen,
-};
-load();
-readControls();
+read();
+try { if (!apply(localStorage.getItem("airStrings")) || !strings.length) loadSet("Pop", true); } catch { loadSet("Pop", true); }
 requestAnimationFrame(frame);
+window.__air = { hands, strings: () => strings, groups, plucks: () => plucks, setMode, mode: () => mode, loadSet, bar, tiles, menu: () => menuOpen, undo: history.undo, audio: () => A, ensureAudio, clear, hz, session };
 </script>
 </body>
 </html>
